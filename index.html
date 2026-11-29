@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Christmas Tree</title>
+<style>
+/* single night look: full-screen canvas, three thumb-sized buttons at the bottom */
+:root { --bg:#080a12; --fg:#e6e2f0; --dim:#8a90a8; --gold:#ffc45a; --line:#2a3048; color-scheme: dark }
+html, body { height:100%; margin:0; overflow:hidden; }
+body { background:var(--bg); color:var(--fg); font:14px Consolas, Menlo, monospace; }
+canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab; user-select:none; -webkit-user-select:none; }
+canvas.drag { cursor:grabbing; }
+#bar { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:2px 16px;
+  padding:6px 14px calc(8px + env(safe-area-inset-bottom, 0px)); background:var(--bg); border-top:1px solid #1e2230; font-size:14px; }
+#stats { color:#60687a; white-space:pre; line-height:20px; font-variant-numeric:tabular-nums; }
+#hint { display:flex; flex-wrap:wrap; align-items:center; color:#b0a8c4; line-height:20px; }
+#hint > *:not(:last-child)::after { content:"·"; padding:0 6px; color:#b0a8c4; }
+#shot[hidden] { display:none; }
+button { padding:0; min-height:20px; font:inherit; color:inherit; background:none; border:0; cursor:pointer; touch-action:manipulation; }
+button:hover { color:var(--gold); }
+button:focus-visible { outline:1px solid var(--gold); outline-offset:2px; }
+@media (pointer:coarse) { button { min-height:40px; } }
+#state { position:fixed; top:calc(10px + env(safe-area-inset-top, 0px)); right:14px; color:var(--gold); pointer-events:none; }
+#shot { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; }
+#shot img { max-width:100%; max-height:80%; border:1px solid var(--line); }
+#shot p { margin:0; color:var(--fg); text-align:center; }
+</style>
+<canvas id="c" aria-label="ต้นคริสต์มาสตัวอักษร ASCII หมุนได้"></canvas>
+<div id="state">● t 00.00s</div>
+<div id="bar">
+  <div id="stats"></div>
+  <div id="hint">
+    <span>Drag rotate</span>
+    <span id="zoomhint">Wheel zoom</span>
+    <button id="pause" type="button">Space pause</button>
+    <button id="replay" type="button">R restart</button>
+    <button id="music" type="button">M music</button>
+    <button id="snap" type="button">S shot</button>
+  </div>
+</div>
+<div id="shot" hidden>
+  <img id="shotimg" alt="ภาพต้นคริสต์มาสที่บันทึก">
+  <p>กดค้าง (หรือคลิกขวา) ที่ภาพเพื่อบันทึก</p>
+  <button id="shotclose" type="button">Esc close</button>
+</div>
+<script>
+(() => {
+"use strict";
+const TAU = Math.PI * 2, CW = 9, CH = 14, SCALE = 300, PITCH = 0.18, SPIN = Math.PI / 10;
+const Y0 = 0.22, Y1 = 1.95;
+const T_GROW=[0.8,6.5], T_GARLAND=[6.5,8.5], T_BAUBLE=[8.5,10.5], T_LIGHTS=[10,12], T_GIFTS=[11,13], T_STAR=13, T_MSG=14;
+const RAMP = " .,:;-~=+vxX%&#W@", LIGHT_CHARS = "oO*@";
+const GREEN=[.15,.62,.28], RED=[.92,.12,.15], GOLD=[1,.78,.25], SILVER=[.82,.85,.92], WHITE=[.95,.97,1],
+      BROWN=[.45,.27,.12], BLUE=[.22,.38,.95], WARM=[1,.85,.45],
+      PARTY=[[1,.3,.3],[.35,.6,1],[1,.9,.3],[.4,1,.5],[1,.45,.9]];
+const DIFFUSE=0, SHINY=1, LIGHT=2;
+
+function mulberry(a){ return () => { a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const rnd = mulberry(7);
+const uni = (a,b) => a + (b-a)*rnd();
+const gauss = () => Math.sqrt(-2*Math.log(1-rnd())) * Math.cos(TAU*rnd());
+const clamp = (v,a,b) => v<a?a:v>b?b:v;
+const envelope = y => 0.80 * Math.pow(1 - clamp((y-Y0)/(Y1-Y0),0,1), 0.92) + 0.02;
+const growTime = y => T_GROW[0] + (T_GROW[1]-T_GROW[0]) * clamp(y/Y1,0,1);
+function sphere(n){ const a=[]; for(let i=0;i<n;i++){ const p=Math.acos(1-2*(i+.5)/n), th=Math.PI*(1+Math.sqrt(5))*(i+.5);
+  a.push([Math.cos(th)*Math.sin(p), Math.cos(p), Math.sin(th)*Math.sin(p)]);} return a; }
+
+/* ---------- point cloud ---------- */
+const pts = [];
+function add(x,y,z,nx,ny,nz,col,kind,t0,phase=0,fall=0,bonus=0){
+  const l = Math.hypot(nx,ny,nz) || 1;
+  pts.push([x,y,z,nx/l,ny/l,nz/l,col[0],col[1],col[2],kind,t0,phase,fall,bonus]);
+}
+// trunk
+for(let i=0;i<1500;i++){ const a=rnd()*TAU, y=rnd()*(Y0+.25), k=.8+.3*rnd();
+  add(Math.cos(a)*.07,y,Math.sin(a)*.07, Math.cos(a),0,Math.sin(a), BROWN.map(v=>v*k), DIFFUSE, .4+y); }
+// needles: whorls of drooping branches
+for(let i=0;i<26;i++){
+  const yy = Y0+.02 + (Y1-.06-Y0-.02)*i/25, u=(yy-Y0)/(Y1-Y0), R=envelope(yy)+.05, nb=Math.floor(6+12*(1-u));
+  for(let b=0;b<nb;b++){
+    const a = TAU*(b+.5*rnd())/nb + i*.77, L=R*uni(.85,1.08), n=Math.floor(25+270*L), dx=Math.cos(a), dz=Math.sin(a);
+    for(let j=0;j<n;j++){
+      const s=Math.pow(rnd(),.65), sp=(.025+.09*s)*gauss(), sl=s*L;
+      const x=dx*sl - dz*sp, z=dz*sl + dx*sp, y=yy+.06*sl-.20*sl*sl+.012*gauss();
+      let nx=dx*.75+.3*gauss(), ny=.55+.3*gauss(), nz=dz*.75+.3*gauss(); const l=Math.hypot(nx,ny,nz); ny/=l; nx/=l; nz/=l;
+      const g=rnd(), snow = s>.5 && rnd()<.06*s && ny>.5;
+      add(x,y,z,nx,ny,nz, snow?WHITE:[.10+.12*g,.48+.38*g,.18+.14*g], DIFFUSE, growTime(y)+.5*s);
+    }
+  }
+}
+// garland
+for(let i=0;i<2600;i++){
+  const u=i/2599, yg=Y0+.15+(Y1-Y0-.45)*u, a=TAU*3.6*u+.9, sw=-.07*Math.abs(Math.sin(a*2.5)), r=envelope(yg)+.07;
+  for(let k=0;k<4;k++) add(Math.cos(a)*r+.016*gauss(), yg+sw+.016*gauss(), Math.sin(a)*r+.016*gauss(),
+    Math.cos(a)+.6*gauss(), .3+.6*gauss(), Math.sin(a)+.6*gauss(), GOLD, SHINY, T_GARLAND[0]+u*(T_GARLAND[1]-T_GARLAND[0]), 0,0,.02);
+}
+// baubles
+const ball = sphere(160);
+for(let k=0;k<52;k++){
+  const yb=uni(Y0+.08,Y1-.2), a=rnd()*TAU, rb=envelope(yb)*.95+.04, rad=uni(.035,.05), p=rnd();
+  const col = p<.6?RED:p<.85?GOLD:SILVER, t0=T_BAUBLE[0]+(yb-Y0)/(Y1-Y0)*2+.3*rnd();
+  for(const s of ball) add(Math.cos(a)*rb+s[0]*rad, yb-.05+s[1]*rad, Math.sin(a)*rb+s[2]*rad, s[0],s[1],s[2], col, SHINY, t0, 0,.3,.03);
+}
+// fairy lights
+let lightTimes = [];
+for(let i=0;i<170;i++){
+  const y=uni(Y0+.02,Y1-.08), a=rnd()*TAU, r=envelope(y)+.03;
+  const col = rnd()<.8 ? WARM : PARTY[Math.floor(rnd()*PARTY.length)];
+  const t0 = T_LIGHTS[0]+(y-Y0)/(Y1-Y0)*2; lightTimes.push(t0);
+  add(Math.cos(a)*r, y-.02, Math.sin(a)*r, Math.cos(a),.3,Math.sin(a), col, LIGHT, t0, rnd()*TAU, 0, .05);
+}
+// presents
+const loop = sphere(80);
+[[.3,1.02,.30,.24,.28,.4,RED,GOLD],[1.5,1.08,.26,.30,.26,1,GOLD,RED],[2.6,1.0,.34,.18,.26,1,GREEN,RED],
+ [3.7,1.08,.24,.26,.24,.3,BLUE,GOLD],[4.7,1.02,.30,.22,.30,.1,WHITE,RED],[5.6,1.10,.22,.30,.22,.7,RED,WHITE]]
+.forEach(([ang,dist,w,h,d,rot,body,rib],g) => {
+  const areas=[w*d,h*d,h*d,h*w,h*w], total=areas.reduce((a,b)=>a+b), cr=Math.cos(rot), sr=Math.sin(rot);
+  const ox=Math.cos(ang)*dist, oz=Math.sin(ang)*dist, t0=T_GIFTS[0]+2*g/6;
+  const put=(lx,ly,lz,nx,ny,nz,col)=>add(lx*cr+lz*sr+ox, ly, -lx*sr+lz*cr+oz, nx*cr+nz*sr, ny, -nx*sr+nz*cr, col, SHINY, t0, 0, 1.6, .01);
+  const m=Math.floor(5000*total);
+  for(let i=0;i<m;i++){
+    let pick=rnd()*total, f=0; while(f<4 && pick>areas[f]){ pick-=areas[f]; f++; }
+    const a=rnd()-.5, b=rnd()-.5;
+    const lx = f===1?w/2 : f===2?-w/2 : a*w;
+    const ly = f===0?h : (b+.5)*h;
+    const lz = f===0?b*d : f<=2?a*d : f===3?d/2:-d/2;
+    const n = [[0,1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]][f];
+    const onX=Math.abs(lx)<.022, onZ=Math.abs(lz)<.022;
+    const ribbon = f===0 ? (onX||onZ) : f<=2 ? onZ : onX;
+    put(lx,ly,lz,...n, ribbon?rib:body);
+  }
+  for(const side of [.035,-.035]) for(const s of loop) put(s[0]*.035+side, s[1]*.035+h+.025, s[2]*.035, ...s, rib);
+});
+const N_PTS = pts.length, STRIDE = 14, P = new Float32Array(N_PTS*STRIDE);
+pts.forEach((p,i)=>P.set(p,i*STRIDE)); pts.length = 0;
+
+/* ---------- screen grid: fills any device ---------- */
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let COLS, ROWS, CX, TOP, cellW, cellH, cssCell = 1;
+let chars, colr, depthBuf, owner, glow, atlas = new Map(), snow = [];
+function layout(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const vw = canvas.clientWidth || 360, vh = canvas.clientHeight || 640;
+  const bar = document.getElementById("bar").offsetHeight + 4;
+  const usable = Math.max(vh - bar, 200);
+  // the tree + message need about 82 x 62 cells
+  const k = Math.min(vw/(82*CW), usable/(62*CH));
+  cssCell = k;
+  canvas.width = Math.round(vw*dpr); canvas.height = Math.round(vh*dpr);
+  cellW = CW*k*dpr; cellH = CH*k*dpr;
+  COLS = Math.ceil(vw/(CW*k)); ROWS = Math.ceil(vh/(CH*k));
+  CX = COLS/2; TOP = Math.max(0, Math.floor((usable/(CH*k) - 62)/2));
+  const N = COLS*ROWS;
+  chars = new Uint8Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3);
+  atlas = new Map();
+  const r = mulberry(11), count = Math.min(900, Math.round(N*.06));
+  snow = Array.from({length:count}, () => ({x:r()*COLS, y:r()*ROWS, v:1.5+r()*3.5, p:r()*TAU,
+    c:"++++..*".charCodeAt(Math.floor(r()*7)), b:.35+r()*.65, front:r()<.12}));
+}
+function glyph(code, key, r,g,b){
+  const id = code*4096 + key; let s = atlas.get(id);
+  if(!s){
+    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(cellW)); s.height = Math.max(1,Math.ceil(cellH));
+    const c = s.getContext("2d");
+    c.font = "bold " + (15/14*cellH).toFixed(2) + "px Consolas, Menlo, 'DejaVu Sans Mono', monospace";
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = `rgb(${r*17},${g*17},${b*17})`;
+    c.fillText(String.fromCharCode(code), s.width/2, s.height/2);
+    atlas.set(id, s);
+  }
+  return s;
+}
+
+/* ---------- view & animation ---------- */
+let t = 0, yaw = 0, yawVel = SPIN, pitch = PITCH, scale = SCALE, paused = false;
+const L = (()=>{ const v=[-.45,.55,.7], l=Math.hypot(...v); return v.map(a=>a/l); })();
+const HV = (()=>{ const v=[L[0],L[1],L[2]+1], l=Math.hypot(...v); return v.map(a=>a/l); })();
+const MSG_FULL = "M E R R Y   C H R I S T M A S   2 0 2 6";
+const MSG_LINES_NARROW = ["M E R R Y", "C H R I S T M A S", "2 0 2 6"];
+const resetView = () => { yaw = 0; yawVel = SPIN; pitch = PITCH; scale = SCALE; };
+
+function setCell(i, code, r,g,b){ chars[i]=code; colr[i*3]=r; colr[i*3+1]=g; colr[i*3+2]=b; }
+
+function frame(){
+  const N = COLS*ROWS;
+  chars.fill(0); colr.fill(0);
+  const sc = scale, cp = Math.cos(pitch), sp = Math.sin(pitch), baseDef = TOP+50;
+  const baseRow = baseDef - Math.cos(PITCH)*SCALE/CH + cp*sc/CH;
+  // ground + shadow
+  const horizon = baseRow - 4*sp*sc/CH;
+  for(let r=Math.max(0,Math.floor(horizon)); r<ROWS; r++){
+    if(r < horizon) continue;
+    const dep = clamp((r-horizon)/Math.max(ROWS-horizon,1),0,1);
+    const ey = (r+.5-baseRow)/Math.max(sp*sc/CH,1.5);
+    for(let c=0;c<COLS;c++){
+      let h = (Math.sin(r*12.9898+c*78.233)*43758.5453)%1; if(h<0) h+=1;
+      if(h >= .25+.55*dep) continue;
+      const ex = (c+.5-CX)/(sc/CW);
+      const v = (.18+.22*dep)*clamp(.35+.65*(ex*ex+ey*ey),.35,1);
+      setCell(r*COLS+c, h>.5?45:46, v*.85, v*.9, v*1.15);
+    }
+  }
+  // shooting star
+  const ph = (t%9)/1.1;
+  if(ph<1 && t>3){
+    const k=Math.floor(t/9), hx=8+(k*37)%50+40*ph + (CX-50), hy=3+(k*5)%8+12*ph + TOP;
+    for(let j=0;j<14;j++){ const x=Math.floor(hx-j), y=Math.floor(hy-j*.3);
+      if(x>=0&&x<COLS&&y>=0&&y<ROWS){ const f=(1-j/14)*(1-ph*.5); setCell(y*COLS+x, (j===0?"*":j<4?"=":"-").charCodeAt(0), f,.95*f,.8*f); } }
+  }
+  const drawSnow = front => { for(const s of snow){ if(s.front!==front) continue;
+    const i = Math.floor(s.y)*COLS + Math.floor(s.x), v = s.b*(.75+.25*Math.sin(t*4+s.p*3));
+    if(i>=0&&i<N) setCell(i, s.c, v*.9, v*.93, v); } };
+  drawSnow(false);
+
+  // tree
+  depthBuf.fill(-1e9); owner.fill(0);
+  const c = Math.cos(yaw), s = Math.sin(yaw), kx = sc/CW, ky = sc/CH;
+  for(let o=0;o<P.length;o+=STRIDE){
+    const t0 = P[o+10]; if(t < t0) continue;
+    let py = P[o+1]; const fall = P[o+12];
+    if(fall){ const q = 1-(t-t0)/.6; if(q>0) py += fall*q*q; }
+    const x = P[o]*c + P[o+2]*s, z = -P[o]*s + P[o+2]*c;
+    const col = Math.floor(CX + x*kx), row = Math.floor(baseRow - (py*cp - z*sp)*ky);
+    if(col<0||col>=COLS||row<0||row>=ROWS) continue;
+    const i = row*COLS+col, dz = z*cp + py*sp + P[o+13];
+    if(dz < depthBuf[i]) continue;
+    depthBuf[i] = dz;
+    const nx = P[o+3]*c + P[o+5]*s, nz = -P[o+3]*s + P[o+5]*c, ny = P[o+4];
+    const ys = ny*cp - nz*sp, nd = nz*cp + ny*sp;
+    const lam = Math.max(nx*L[0] + ys*L[1] + nd*L[2], 0), kind = P[o+9];
+    let spec = 0, code, shade;
+    if(kind===LIGHT){
+      const ph_ = P[o+11], tw = .5+.5*Math.sin(t*3.2+ph_+Math.sin(t*1.3+ph_*2));
+      code = LIGHT_CHARS.charCodeAt(clamp(Math.floor(tw*4),0,3)); shade = .45+.65*tw;
+    } else {
+      let b = .28+.72*lam;
+      if(kind===SHINY){ spec = Math.pow(Math.max(nx*HV[0]+ys*HV[1]+nd*HV[2],0),24); b = .25+.6*lam+.9*spec; }
+      b = clamp(b,0,1);
+      code = RAMP.charCodeAt(clamp(Math.floor(b*(RAMP.length-1)),1,RAMP.length-1)); shade = .3+.85*b;
+    }
+    const hl = spec*.5;
+    setCell(i, code, Math.min(1,P[o+6]*shade+hl), Math.min(1,P[o+7]*shade+hl), Math.min(1,P[o+8]*shade+hl));
+    owner[i] = kind===LIGHT ? 1 : 0;
+  }
+  // glow around visible lights
+  glow.fill(0);
+  for(let i=0;i<N;i++){
+    if(!owner[i]) continue;
+    const r0 = (i/COLS)|0, c0 = i%COLS;
+    for(let dy=-2;dy<=2;dy++) for(let dx=-3;dx<=3;dx++){
+      const r=r0+dy, q=c0+dx; if(r<0||r>=ROWS||q<0||q>=COLS) continue;
+      const w = Math.exp(-(dx*dx/5+dy*dy/2))*.22, j=(r*COLS+q)*3;
+      glow[j]+=w*colr[i*3]; glow[j+1]+=w*colr[i*3+1]; glow[j+2]+=w*colr[i*3+2];
+    }
+  }
+  for(let i=0;i<N;i++){
+    const j=i*3; if(!glow[j] && !glow[j+1] && !glow[j+2]) continue;
+    colr[j]+=glow[j]; colr[j+1]+=glow[j+1]; colr[j+2]+=glow[j+2];
+    if(!chars[i] && Math.max(glow[j],glow[j+1],glow[j+2])>.1) chars[i]=46;
+  }
+  // star
+  if(t >= T_STAR){
+    const grow = Math.min(1,(t-T_STAR)/.6), sr = baseRow - (Y1+.06)*cp*sc/CH, pulse = .8+.2*Math.sin(t*4), zf = sc/SCALE;
+    const rOut = 62*grow*zf, rIn = 26*grow*zf;
+    for(let ray=0;ray<8;ray++){
+      const a = ray*TAU/8 + t*.4, ln = (ray%2?70:110)*grow*zf*(.85+.15*Math.sin(t*3+ray));
+      for(let st=rOut*.9; st<ln; st+=6){
+        const x=Math.floor(CX+Math.sin(a)*st/CW), y=Math.floor(sr-Math.cos(a)*st/CH);
+        if(x<0||x>=COLS||y<0||y>=ROWS) continue;
+        const f=.75*(1-st/ln), i=y*COLS+x;
+        if(!chars[i] || Math.max(colr[i*3],colr[i*3+1],colr[i*3+2])<f) setCell(i, st>ln*.6?46:58, f,.85*f,.45*f);
+      }
+    }
+    for(let r=Math.floor(sr-6*zf-1); r<sr+7*zf+1; r++) for(let q=Math.floor(CX-9*zf-1); q<CX+9*zf+1; q++){
+      if(r<0||r>=ROWS||q<0||q>=COLS) continue;
+      const dx=(q+.5-CX)*CW, dy=(sr-(r+.5))*CH, d=Math.hypot(dx,dy);
+      const k=Math.abs((((Math.atan2(dx,dy)*5/TAU)%1+1)%1)-.5)*2, lim=rIn+(rOut-rIn)*Math.pow(k,2.2);
+      if(d<=lim){ const core=d<rIn*.7;
+        setCell(r*COLS+q, (core?"@":d<lim*.75?"#":"*").charCodeAt(0), pulse, (core?.86:.75)*pulse, .35*pulse); }
+    }
+  }
+  drawSnow(true);
+  // message (single line; bigger three-line version would not fit under the gifts)
+  if(t > T_MSG){
+    const row = Math.min(TOP+59, ROWS-1), shownAll = Math.floor((t-T_MSG)*12);
+    const text = MSG_FULL, x0 = Math.floor((COLS-text.length)/2), shown = Math.min(text.length, shownAll);
+    for(let q=Math.max(x0-3,0); q<Math.min(x0+shown+3,COLS); q++) chars[row*COLS+q]=0;
+    for(let i=0;i<shown;i++){
+      if(text[i]===" ") continue;
+      const tint=[RED,GOLD,GREEN][(Math.floor(i/2)+Math.floor(t*1.5))%3], p=.9+.25*Math.sin(t*5+i);
+      setCell(row*COLS+x0+i, text.charCodeAt(i), Math.min(1,tint[0]*p), Math.min(1,tint[1]*p), Math.min(1,tint[2]*p));
+    }
+  }
+}
+
+function draw(){
+  ctx.fillStyle = "#080a12"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(let i=0;i<chars.length;i++){
+    const code = chars[i]; if(!code || code===32) continue;
+    const r=(Math.min(1,colr[i*3])*15+.5)|0, g=(Math.min(1,colr[i*3+1])*15+.5)|0, b=(Math.min(1,colr[i*3+2])*15+.5)|0;
+    ctx.drawImage(glyph(code, r*256+g*16+b, r,g,b), Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH));
+  }
+}
+
+/* ---------- touch / mouse ---------- */
+const touches = new Map();
+let pinch = 0, lastTap = 0, downAt = null, lastMove = 0;
+const zoomBy = f => { scale = clamp(scale*f, 160, 520); };
+const spread = () => { const [a,b] = [...touches.values()]; return Math.hypot(a.x-b.x, a.y-b.y); };
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  canvas.classList.add("drag"); yawVel = 0; lastMove = performance.now();
+  if(touches.size === 2){ pinch = spread(); downAt = null; } else downAt = {x:e.clientX, y:e.clientY, time:performance.now()};
+});
+canvas.addEventListener("pointermove", e => {
+  const p = touches.get(e.pointerId); if(!p) return;
+  const dx = e.clientX-p.x, dy = e.clientY-p.y; p.x = e.clientX; p.y = e.clientY;
+  if(touches.size >= 2){ const d = spread(); if(pinch>0 && d>0) zoomBy(d/pinch); pinch = d; return; }
+  const k = Math.max(cssCell, .45);                 // CSS px -> canvas units
+  const turn = -dx/k*.008, now = performance.now();
+  yaw += turn; pitch = clamp(pitch + dy/k*.004, -.15, .85);
+  yawVel = clamp(turn / Math.max((now-lastMove)/1000, 1/60), -8, 8); lastMove = now;
+});
+const release = e => {
+  if(!touches.delete(e.pointerId)) return;
+  if(touches.size === 0){
+    canvas.classList.remove("drag");
+    const now = performance.now();
+    if(now - lastMove > 100) yawVel = 0;
+    if(e.type==="pointerup" && downAt && now-downAt.time<250 && Math.hypot(e.clientX-downAt.x, e.clientY-downAt.y)<10){
+      if(now - lastTap < 350){ resetView(); lastTap = 0; } else lastTap = now;
+    }
+  }
+};
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", release);
+canvas.addEventListener("wheel", e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY*.0012)); }, {passive:false});
+
+/* ---------- music: Jingle Bells (1857, public domain), synthesized ---------- */
+const NOTE = {C3:130.81,F3:174.61,G3:196,C4:261.63,D4:293.66,C5:523.25,D5:587.33,E5:659.25,F5:698.46,G5:783.99};
+const L1 = "E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 0.5 E5 4";
+const L2 = "F5 1 F5 1 F5 1.5 F5 0.5 F5 1 E5 1 E5 1 E5 0.5 E5 0.5 E5 1 D5 1 D5 1 E5 1 D5 2 G5 2";
+const L4 = "F5 1 F5 1 F5 1.5 F5 0.5 F5 1 E5 1 E5 1 E5 0.5 E5 0.5 G5 1 G5 1 F5 1 D5 1 C5 4";
+const BASS = "C3 G3|C3 G3|C3 G3|C3 G3|F3 C4|C3 G3|G3 D4|G3 D4|C3 G3|C3 G3|C3 G3|C3 G3|F3 C4|C3 G3|G3 D4|C3 G3".split("|");
+const BEAT = .3;
+function makeSong(ac){
+  const rate = ac.sampleRate, total = 64*BEAT, n = Math.floor(rate*total);
+  const buf = ac.createBuffer(2, n, rate), left = buf.getChannelData(0), right = buf.getChannelData(1);
+  const mix = (start, dur, fn, al, ar) => {
+    const s0 = Math.floor(start*rate), len = Math.floor(dur*rate);
+    for(let i=0;i<len;i++){ const v = fn(i/rate), j = (s0+i)%n; left[j] += al*v; right[j] += ar*v; }   // tails wrap: seamless loop
+  };
+  const bell = (f,x) => (Math.sin(TAU*f*x)*Math.exp(-3*x) + .45*Math.sin(TAU*f*2*x)*Math.exp(-5*x)
+    + .2*Math.sin(TAU*f*3.01*x)*Math.exp(-8*x) + .1*Math.sin(TAU*f*4.2*x)*Math.exp(-12*x)) * Math.min(1,x/.004);
+  const m = [L1,L2,L1,L4].join(" ").split(" ");
+  let pos = 0;
+  for(let i=0;i<m.length;i+=2){ const f=NOTE[m[i]], beats=+m[i+1]; mix(pos, Math.max(beats*BEAT,.25)+.9, x=>bell(f,x), .32,.26); pos += beats*BEAT; }
+  BASS.forEach((chord,bar) => chord.split(" ").forEach((name,k) => { const f=NOTE[name];
+    mix((bar*4+k*2)*BEAT, 2*BEAT+.4, x=>(Math.sin(TAU*f*x)+.3*Math.sin(TAU*f*2*x))*Math.exp(-2.2*x)*Math.min(1,x/.004), .16,.2); }));
+  const r = mulberry(3);
+  for(let b=0;b<64;b++){ let prev=0; const amp=b%2?.025:.04, decay=b%2?35:22;
+    mix(b*BEAT, .12, x=>{ const w=r()*2-1, d=w-prev; prev=w; return d*Math.exp(-decay*x); }, amp, amp*1.2); }
+  let peak = 1e-9; for(let i=0;i<n;i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+  for(let i=0;i<n;i++){ left[i]*=.8/peak; right[i]*=.8/peak; }
+  return buf;
+}
+let ac = null, song = null, source = null, musicOn = false;
+const musicBtn = document.getElementById("music"), pauseBtn = document.getElementById("pause");
+function stopSong(){ if(source){ source.stop(); source = null; } }
+function playSong(){
+  stopSong(); if(!musicOn || !ac) return;
+  source = ac.createBufferSource(); source.buffer = song; source.loop = true; source.connect(ac.destination); source.start();
+}
+const syncAudio = () => { if(ac) (paused || document.hidden ? ac.suspend() : ac.resume()).catch(()=>{}); };
+musicBtn.addEventListener("click", () => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC){ musicBtn.textContent = "no audio"; return; }
+  if(!ac){ ac = new AC(); song = makeSong(ac); }
+  musicOn = !musicOn; syncAudio(); playSong();
+  musicBtn.textContent = musicOn ? "M music ♪" : "M music";
+});
+function setPaused(v){ paused = v; pauseBtn.textContent = v ? "Space play" : "Space pause"; syncAudio(); }
+const shotBox = document.getElementById("shot");
+document.getElementById("snap").addEventListener("click", () => {
+  document.getElementById("shotimg").src = canvas.toDataURL("image/png"); shotBox.hidden = false;
+});
+document.getElementById("shotclose").addEventListener("click", () => { shotBox.hidden = true; });
+if(window.matchMedia("(pointer:coarse)").matches) document.getElementById("zoomhint").textContent = "Pinch zoom";
+const statsEl = document.getElementById("stats"), stateEl = document.getElementById("state");
+function hud(){
+  let letters = 0; for(let i=0;i<chars.length;i++) if(chars[i]) letters++;
+  const lit = lightTimes.reduce((n,v) => n + (t>=v), 0);
+  const deg = ((yaw*180/Math.PI)%360+360)%360;
+  statsEl.textContent = `rotation ${deg.toFixed(2).padStart(6,"0")}°     lights ${String(lit).padStart(3)}\nletters ${letters.toLocaleString("en-US")}     zoom ${(scale/SCALE).toFixed(2)}x`;
+  stateEl.textContent = "● " + (paused ? "paused" : `t ${t.toFixed(2).padStart(5,"0")}s`);
+}
+pauseBtn.addEventListener("click", () => setPaused(!paused));
+function replay(){ t = 0; resetView(); setPaused(false); playSong(); }
+document.getElementById("replay").addEventListener("click", replay);
+document.addEventListener("visibilitychange", syncAudio);
+window.addEventListener("keydown", e => {
+  if(e.target.tagName === "BUTTON" && e.code === "Space") return;
+  if(e.code==="Space"){ e.preventDefault(); setPaused(!paused); }
+  else if(e.code==="KeyR") replay();
+  else if(e.code==="KeyM") musicBtn.click();
+  else if(e.code==="KeyS") document.getElementById("snap").click();
+  else if(e.code==="Escape") shotBox.hidden = true;
+});
+
+/* ---------- loop ---------- */
+function step(dt){
+  t += dt;
+  if(!touches.size){ yawVel += (SPIN-yawVel)*Math.min(1,dt*1.2); yaw += yawVel*dt; }
+  for(const s of snow){ s.y += s.v*dt; s.x += Math.sin(t*.8+s.p)*.6*dt;
+    if(s.y>=ROWS) s.y -= ROWS; s.x = ((s.x%COLS)+COLS)%COLS; }
+}
+layout();
+window.addEventListener("resize", layout);
+// #t=18 jumps straight to that second (handy for checking the finished tree)
+const jump = /^#t(\d+)$/.exec(location.hash); if(jump) t = Math.min(+jump[1], 600);
+let prev = performance.now();
+function tick(now){
+  const dt = Math.min((now-prev)/1000, .1); prev = now;
+  if(!paused) step(dt);
+  frame(); draw(); hud();
+  requestAnimationFrame(tick);
+}
+frame(); draw(); hud();
+layout();                    // the bar has its real height now that the stats are filled in
+requestAnimationFrame(tick);
+})();
+</script>
