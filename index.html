@@ -163,7 +163,7 @@ function layout(){
   COLS = Math.ceil(vw/(CW*k)); ROWS = Math.ceil(vh/(CH*k));
   CX = COLS/2; TOP = Math.max(0, Math.floor((usable/(CH*k) - 62)/2));
   const N = COLS*ROWS;
-  chars = new Uint8Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3);
+  chars = new Uint16Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3);
   atlas = new Map();
   const r = mulberry(11), count = Math.min(900, Math.round(N*.06));
   snow = Array.from({length:count}, () => ({x:r()*COLS, y:r()*ROWS, v:1.5+r()*3.5, p:r()*TAU,
@@ -172,12 +172,13 @@ function layout(){
 function glyph(code, key, r,g,b){
   const id = code*4096 + key; let s = atlas.get(id);
   if(!s){
-    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(cellW)); s.height = Math.max(1,Math.ceil(cellH));
+    const thai = code >= CLUSTER_BASE, pad = thai ? Math.ceil(cellH*.7) : 0, padB = thai ? Math.ceil(cellH*.5) : 0;   // Thai: 2 cells wide, marks rise above / tails drop below
+    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(cellW)) * (thai?2:1); s.height = Math.max(1,Math.ceil(cellH)) + pad + padB; s.pad = pad;
     const c = s.getContext("2d");
-    c.font = "bold " + (15/14*cellH).toFixed(2) + "px Consolas, Menlo, 'DejaVu Sans Mono', monospace";
+    c.font = "bold " + ((thai?1.9:15/14)*cellH).toFixed(2) + "px " + (thai ? "'Noto Sans Thai', 'Sarabun', Tahoma, 'Leelawadee UI', Thonburi, " : "") + "Consolas, Menlo, 'DejaVu Sans Mono', monospace";
     c.textAlign = "center"; c.textBaseline = "middle";
     c.fillStyle = `rgb(${r*17},${g*17},${b*17})`;
-    c.fillText(String.fromCharCode(code), s.width/2, s.height/2);
+    c.fillText(thai ? CLUSTERS[code-CLUSTER_BASE] : String.fromCharCode(code), s.width/2, pad + cellH/2);
     atlas.set(id, s);
   }
   return s;
@@ -187,8 +188,15 @@ function glyph(code, key, r,g,b){
 let t = 0, yaw = 0, yawVel = SPIN, pitch = PITCH, scale = SCALE, paused = false;
 const L = (()=>{ const v=[-.45,.55,.7], l=Math.hypot(...v); return v.map(a=>a/l); })();
 const HV = (()=>{ const v=[L[0],L[1],L[2]+1], l=Math.hypot(...v); return v.map(a=>a/l); })();
-const MSG_FULL = "M E R R Y   C H R I S T M A S   2 0 2 6";
-const MSG_LINES_NARROW = ["M E R R Y", "C H R I S T M A S", "2 0 2 6"];
+// Thai: a base letter plus its combining marks must share one cell, so split into clusters
+const CLUSTER_BASE = 0xF000, CLUSTERS = [];
+const MSG_WORDS = ["สุขสันต์", "เดือน", "ธันวา"];
+const MSG_CELLS = [];        // cell codes, 0 = blank
+MSG_WORDS.forEach((w, wi) => {
+  if(wi) MSG_CELLS.push(0);
+  const parts = w.match(/[\u0E40-\u0E44]?[\u0E01-\u0E2E][\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*|[\u0E30\u0E32\u0E33]/gu);
+  parts.forEach(cl => { CLUSTERS.push(cl); MSG_CELLS.push(CLUSTER_BASE + CLUSTERS.length - 1, 0); });   // each cluster takes 2 cells
+});
 const resetView = () => { yaw = 0; yawVel = SPIN; pitch = PITCH; scale = SCALE; };
 
 function setCell(i, code, r,g,b){ chars[i]=code; colr[i*3]=r; colr[i*3+1]=g; colr[i*3+2]=b; }
@@ -292,15 +300,15 @@ function frame(){
     }
   }
   drawSnow(true);
-  // message (single line; bigger three-line version would not fit under the gifts)
+  // message (single line, drawn under the gifts)
   if(t > T_MSG){
     const row = Math.min(TOP+59, ROWS-1), shownAll = Math.floor((t-T_MSG)*12);
-    const text = MSG_FULL, x0 = Math.floor((COLS-text.length)/2), shown = Math.min(text.length, shownAll);
+    const text = MSG_CELLS, x0 = Math.floor((COLS-text.length)/2), shown = Math.min(text.length, shownAll);
     for(let q=Math.max(x0-3,0); q<Math.min(x0+shown+3,COLS); q++) chars[row*COLS+q]=0;
     for(let i=0;i<shown;i++){
-      if(text[i]===" ") continue;
+      if(!text[i]) continue;
       const tint=[RED,GOLD,GREEN][(Math.floor(i/2)+Math.floor(t*1.5))%3], p=.9+.25*Math.sin(t*5+i);
-      setCell(row*COLS+x0+i, text.charCodeAt(i), Math.min(1,tint[0]*p), Math.min(1,tint[1]*p), Math.min(1,tint[2]*p));
+      setCell(row*COLS+x0+i, text[i], Math.min(1,tint[0]*p), Math.min(1,tint[1]*p), Math.min(1,tint[2]*p));
     }
   }
 }
@@ -310,7 +318,8 @@ function draw(){
   for(let i=0;i<chars.length;i++){
     const code = chars[i]; if(!code || code===32) continue;
     const r=(Math.min(1,colr[i*3])*15+.5)|0, g=(Math.min(1,colr[i*3+1])*15+.5)|0, b=(Math.min(1,colr[i*3+2])*15+.5)|0;
-    ctx.drawImage(glyph(code, r*256+g*16+b, r,g,b), Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH));
+    const gl = glyph(code, r*256+g*16+b, r,g,b);
+    ctx.drawImage(gl, Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH) - gl.pad);
   }
 }
 
