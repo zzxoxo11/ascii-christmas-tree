@@ -10,3 +10,11 @@
 คีย์บอร์ด/รีโมต: ลูกศรหมุนและเอียง, `+` `-` ซูม
 
 ลากเพื่อหมุน · ซูมด้วยสองนิ้วหรือลูกกลิ้ง · `Space` หยุด · `R` เริ่มใหม่ · `M` เพลง · `S` บันทึกภาพ
+
+## Flowers for someone you love 🌹
+
+`flowers/index.html` — a bouquet that grows and blooms in live, colored ASCII. Works on phones, tablets and desktops.
+
+Live: https://zzxoxo11.github.io/ascii-christmas-tree/flowers/
+
+Personalize it with a name: `.../flowers/?to=Anna` (or tap the pencil icon). Tap anywhere for hearts · `R` replays.
