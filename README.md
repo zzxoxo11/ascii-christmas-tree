@@ -13,7 +13,7 @@
 
 ## Flowers for someone you love 🌹
 
-`flowers/index.html` — a bouquet that grows and blooms in live, colored ASCII. Works on phones, tablets and desktops.
+`flowers/index.html` — a 3D bouquet of roses (modelled and lit with WebGL) that opens petal by petal, redrawn every frame as colored ASCII. Starts on a single rosebud, then pulls back to the full wrapped bouquet. Works on phones, tablets and desktops.
 
 Live: https://zzxoxo11.github.io/ascii-christmas-tree/flowers/
 
