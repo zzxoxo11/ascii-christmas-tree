@@ -11,6 +11,12 @@
     -webkit-tap-highlight-color:transparent;touch-action:manipulation;user-select:none;-webkit-user-select:none}
   canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
   #glow{filter:blur(12px) saturate(1.3);opacity:.32;transform:scale(1.02)}
+  #view{touch-action:none;cursor:grab}
+  #view:active{cursor:grabbing}
+  .tools{position:fixed;top:max(10px,env(safe-area-inset-top));right:10px;display:flex;gap:4px;color:#ffb3c6}
+  #music.wait{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35;transform:scale(1)}50%{opacity:1;transform:scale(1.15)}}
+  #music .off{display:none}#music.muted .on{display:none}#music.muted .off{display:block}
   .ui{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));
     display:flex;justify-content:center;align-items:center;gap:16px;
     font:15px/1 ui-monospace,"SF Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;
@@ -28,11 +34,11 @@
 <body>
 <canvas id="glow" aria-hidden="true"></canvas>
 <canvas id="view" role="img" aria-label="A bouquet of roses slowly blooming, drawn in colored ASCII characters"></canvas>
-<div class="ui" id="ui">
+<div class="tools">
+  <button id="music" class="wait" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><g class="on"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g><g class="off"><path d="M17 9l5 6M22 9l-5 6"/></g></svg></button>
   <button id="again" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
-  <span id="to"></span>
-  <button id="edit" aria-label="Add a name"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg></button>
 </div>
+<div class="ui" id="ui"><span id="to">my valentine &#9829;</span></div>
 
 <script>
 (() => {
@@ -326,13 +332,14 @@ function layout() {
 let pixels = new Uint8Array(4);
 
 /* ---------------- render ---------------- */
+let yawU = 0, pitchU = 0, zoomU = 1, vyaw = 0, idle = 0;
 function camera(t) {
   const pull = ease((t - 4.2) / 6.5);
   const tanY = Math.tan(FOV / 2), tanX = tanY * aspect;
   const hc = HERO.tf.c;
   const tgt = [mix(hc[0], 0, pull), mix(hc[1] + .1, -.7, pull), mix(hc[2], 0, pull)];
-  const D = mix(Math.max(.85 / tanY, .85 / tanX), Math.max(1.75 / tanY, (aspect < .8 ? 1.4 : 1.62) / tanX), pull);
-  const yaw = .32 * Math.sin(t * .11) + (1 - pull) * .2, el = mix(.62, .4, pull) + .04 * Math.sin(t * .17);
+  const D = (1 / zoomU) * mix(Math.max(.85 / tanY, .85 / tanX), Math.max(1.75 / tanY, (aspect < .8 ? 1.4 : 1.62) / tanX), pull);
+  const yaw = .32 * Math.sin(t * .11) + (1 - pull) * .2 + yawU, el = clamp(mix(.62, .4, pull) + .04 * Math.sin(t * .17) + pitchU, .02, 1.35);
   eye = [tgt[0] + D * Math.cos(el) * Math.sin(yaw), tgt[1] + D * Math.sin(el), tgt[2] + D * Math.cos(el) * Math.cos(yaw)];
   VP = mmul(persp(FOV, aspect, .1, 60), lookAt(eye, tgt));
 }
@@ -454,6 +461,11 @@ const ui = document.getElementById("ui"), toEl = document.getElementById("to");
 let t0 = performance.now(), lastF = 0, tPrev = 0, nextPetal = 11, nextHeart = 12;
 function restart() { t0 = performance.now(); tPrev = 0; falling = []; hearts = []; nextPetal = 11; nextHeart = 12; ui.classList.remove("on"); }
 function step(t, dt) {
+  if (!ptrs.size) {
+    idle += dt;
+    yawU += vyaw * dt; vyaw *= Math.exp(-2.2 * dt);
+    if (idle > 2.5 && t > 9) yawU += .18 * ease((idle - 2.5) / 2) * dt;   // gentle auto-spin when left alone
+  }
   if (t > nextPetal && falling.length < 14) {
     nextPetal = t + .9 + rnd() * 1.4;
     const h = ROSES[1 + (rnd() * (ROSES.length - 1) | 0)], c = h.tf.c;
@@ -483,27 +495,108 @@ function frame(now) {
   if (t > 11.5) ui.classList.add("on");
 }
 
-/* ---------------- ui ---------------- */
-function setName(n) { n = (n || "").trim().slice(0, 24); toEl.textContent = n ? `for ${n} ♥` : "for you ♥"; return n; }
-const qs = new URLSearchParams(location.search);
-let name = setName(qs.get("to") || decodeURIComponent(location.hash.replace(/^#/, "")));
-document.getElementById("edit").onclick = e => {
-  e.stopPropagation();
-  const v = prompt("Who is it for?", name); if (v === null) return;
-  name = setName(v);
-  const u = new URL(location.href); u.hash = ""; name ? u.searchParams.set("to", name) : u.searchParams.delete("to");
-  history.replaceState(null, "", u);
-};
+/* ---------------- music (Pachelbel's Canon in D, synthesised) ---------------- */
+let ac = null, master = null, wet = null, musicOn = true, musicTimer = 0, nextT = 0, chord = 0;
+const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+const BASS = [50, 45, 47, 42, 43, 50, 43, 45];
+const ARP = [[62, 66, 69, 74], [64, 69, 73, 76], [62, 66, 71, 74], [61, 66, 69, 73], [62, 67, 71, 74], [62, 66, 69, 74], [62, 67, 71, 74], [64, 69, 73, 76]];
+const MEL1 = [78, 76, 74, 73, 71, 69, 71, 73];
+const MEL2 = [[78, 74], [76, 73], [74, 71], [73, 69], [71, 67], [69, 66], [71, 67], [73, 76]];
+const CH = 2.4, EIGHTH = CH / 8;
+function tone(f, t, dur, vol, type, sendWet) {
+  const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();
+  o.type = type || "triangle"; o.frequency.value = f; o2.type = "sine"; o2.frequency.value = f * 2; g2.gain.value = .22;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(g); o2.connect(g2); g2.connect(g); g.connect(master);
+  if (sendWet) { const w = ac.createGain(); w.gain.value = sendWet; g.connect(w); w.connect(wet); }
+  o.start(t); o2.start(t); o.stop(t + dur + .05); o2.stop(t + dur + .05);
+}
+function playChord(i, t) {
+  const c = i % 8, phase = ((i / 8) | 0) % 4;
+  tone(mtof(BASS[c] - 12), t, CH * .95, .2, "sine", .15);
+  tone(mtof(BASS[c]), t, CH * .9, .07, "triangle", .2);
+  const pat = [0, 1, 2, 3, 2, 1, 2, 3];
+  for (let k = 0; k < 8; k++) tone(mtof(ARP[c][pat[k]]), t + k * EIGHTH, 1.1, phase ? .05 : .075, "triangle", .5);
+  if (phase === 1 || phase === 3) tone(mtof(MEL1[c] + (phase === 3 ? 12 : 0)), t, CH * 1.1, .11, "triangle", .6);
+  if (phase === 2) MEL2[c].forEach((n, k) => tone(mtof(n), t + k * CH / 2, CH * .6, .11, "triangle", .6));
+  if (phase === 3) MEL2[c].forEach((n, k) => tone(mtof(n + 12), t + k * CH / 2 + CH / 4, CH * .5, .05, "sine", .6));
+}
+function pump() { while (nextT < ac.currentTime + .6) { playChord(chord++, nextT); nextT += CH; } }
+function initAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+  ac = new AC(); master = ac.createGain(); master.gain.value = 0;
+  const comp = ac.createDynamicsCompressor(); master.connect(comp); comp.connect(ac.destination);
+  const conv = ac.createConvolver(), len = ac.sampleRate * 2.8 | 0, buf = ac.createBuffer(2, len, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+  conv.buffer = buf; wet = ac.createGain(); wet.gain.value = .55; wet.connect(conv); conv.connect(master);
+  return true;
+}
+const musicBtn = document.getElementById("music");
+function syncBtn() { const playing = ac && ac.state === "running" && musicOn; musicBtn.classList.toggle("muted", !musicOn); musicBtn.classList.toggle("wait", musicOn && !playing); }
+function startAudio() {
+  if (!musicOn) return;
+  if (!ac && !initAudio()) return;
+  ac.resume().then(syncBtn, () => {});
+  if (!musicTimer) { nextT = ac.currentTime + .15; pump(); musicTimer = setInterval(pump, 150); }
+  master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(.8, ac.currentTime, .8);
+  syncBtn();
+}
+function toggleMusic() {
+  musicOn = !musicOn;
+  if (musicOn) startAudio();
+  else if (ac) { master.gain.setTargetAtTime(0, ac.currentTime, .15); setTimeout(() => { if (!musicOn) ac.suspend(); }, 600); }
+  syncBtn();
+}
+musicBtn.onclick = e => { e.stopPropagation(); toggleMusic(); };
+document.addEventListener("visibilitychange", () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (musicOn) ac.resume(); });
+// some browsers allow autoplay; if so, start right away, otherwise the first touch starts it
+try { if (initAudio()) ac.resume().then(() => { if (ac.state === "running") startAudio(); syncBtn(); }, () => {}); } catch (e) {}
+
+/* ---------------- ui: orbit / zoom / tap ---------------- */
 document.getElementById("again").onclick = e => { e.stopPropagation(); restart(); };
+const ptrs = new Map(); let moved = 0, downAt = 0, pinch0 = 1, zoom0 = 1, lastMove = 0;
+function burst(cx, cy) {
+  const x = cx / cw, y = (cy - offY) / ch;
+  for (let i = 0; i < 7; i++) hearts.push({ x: x + (rnd() - .5) * 4, y: y + (rnd() - .5) * 3, vx: (rnd() - .5) * 16, vy: -(5 + rnd() * 9), s: 6 + rnd() * 9, life: 1.2 + rnd() * .5, ph: rnd() * TAU });
+}
 view.addEventListener("pointerdown", e => {
-  const x = e.clientX / cw, y = (e.clientY - offY) / ch;
-  for (let i = 0; i < 7; i++) hearts.push({ x: x + (rnd() - .5) * 4, y: y + (rnd() - .5) * 3, vx: (rnd() - .5) * 16, vy: -(5 + rnd() * 9),
-    s: 6 + rnd() * 9, life: 1.2 + rnd() * .5, ph: rnd() * TAU });
+  try { view.setPointerCapture(e.pointerId); } catch (_) {}
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) { moved = 0; downAt = performance.now(); vyaw = 0; lastMove = downAt; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y) || 1; zoom0 = zoomU; }
+  idle = 0; startAudio();
 });
-addEventListener("keydown", e => { if (e.code === "Space" || e.key === "r" || e.key === "R") { e.preventDefault(); restart(); } });
+view.addEventListener("pointermove", e => {
+  const p = ptrs.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; idle = 0;
+  if (ptrs.size === 1) {
+    moved += Math.abs(dx) + Math.abs(dy);
+    const k = 3.4 / Math.min(W, H);
+    yawU -= dx * k; pitchU = clamp(pitchU + dy * k * .8, -.5, .8);
+    const now = performance.now(), dtm = Math.max(8, now - lastMove) / 1000; lastMove = now;
+    vyaw = mix(vyaw, clamp(-dx * k / dtm, -4, 4), .4);
+  } else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()]; zoomU = clamp(zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0, .6, 1.7);
+  }
+});
+const up = e => {
+  if (!ptrs.has(e.pointerId)) return;
+  if (ptrs.size === 1 && moved < 8 && performance.now() - downAt < 450) { burst(e.clientX, e.clientY); vyaw = 0; }
+  ptrs.delete(e.pointerId); idle = 0; if (performance.now() - lastMove > 90) vyaw = 0;
+};
+view.addEventListener("pointerup", up); view.addEventListener("pointercancel", up);
+view.addEventListener("wheel", e => { e.preventDefault(); zoomU = clamp(zoomU * Math.exp(-e.deltaY * .0012), .6, 1.7); idle = 0; startAudio(); }, { passive: false });
+addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") { yawU -= .12; idle = 0; } else if (e.key === "ArrowRight") { yawU += .12; idle = 0; }
+  else if (e.key === "ArrowUp") pitchU = clamp(pitchU - .08, -.9, .9); else if (e.key === "ArrowDown") pitchU = clamp(pitchU + .08, -.9, .9);
+  else if (e.key === "+" || e.key === "=") zoomU = clamp(zoomU * 1.1, .6, 1.7); else if (e.key === "-") zoomU = clamp(zoomU / 1.1, .6, 1.7);
+  else if (e.key === "m" || e.key === "M") toggleMusic();
+  else if (e.code === "Space" || e.key === "r" || e.key === "R") { e.preventDefault(); restart(); }
+  startAudio();
+});
 addEventListener("resize", layout);
 
-if (!gl) { toEl.textContent = "for you ♥"; ui.classList.add("on"); return; }
+if (!gl) { ui.classList.add("on"); return; }
 glc.addEventListener("webglcontextlost", e => e.preventDefault());
 glc.addEventListener("webglcontextrestored", initGL);
 initGL(); layout(); requestAnimationFrame(frame);

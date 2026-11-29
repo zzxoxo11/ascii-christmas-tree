@@ -11,10 +11,10 @@
 
 ลากเพื่อหมุน · ซูมด้วยสองนิ้วหรือลูกกลิ้ง · `Space` หยุด · `R` เริ่มใหม่ · `M` เพลง · `S` บันทึกภาพ
 
-## Flowers for someone you love 🌹
+## My Valentine 🌹
 
-`flowers/index.html` — a 3D bouquet of roses (modelled and lit with WebGL) that opens petal by petal, redrawn every frame as colored ASCII. Starts on a single rosebud, then pulls back to the full wrapped bouquet. Works on phones, tablets and desktops.
+`flowers/index.html` — a 3D bouquet of roses (modelled and lit with WebGL) that opens petal by petal, redrawn every frame as colored ASCII, with a soft music-box version of Pachelbel's Canon synthesised in the browser. Works on phones, tablets and desktops.
 
 Live: https://zzxoxo11.github.io/ascii-christmas-tree/flowers/
 
-Personalize it with a name: `.../flowers/?to=Anna` (or tap the pencil icon). Tap anywhere for hearts · `R` replays.
+Drag to rotate · pinch / scroll to zoom · tap for hearts · `M` music · `R` replay · arrow keys also rotate. The first tap starts the music (browsers block autoplay).
