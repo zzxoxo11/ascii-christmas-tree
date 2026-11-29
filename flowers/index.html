@@ -23,6 +23,9 @@
     color:#ffb3c6;letter-spacing:.24em;pointer-events:none;
     opacity:0;transition:opacity 3s ease}
   .ui.on{opacity:1}
+  #song{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 34px);text-align:center;pointer-events:none;
+    font:11px/1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.2em;color:#ff8fae;opacity:0;transition:opacity 1.2s}
+  #song.on{opacity:.8}
   #to{text-shadow:0 0 14px rgba(255,90,140,.75);max-width:68vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   button{pointer-events:auto;background:none;border:0;color:inherit;font:inherit;
     width:40px;height:40px;border-radius:50%;opacity:.4;cursor:pointer;letter-spacing:0;
@@ -36,9 +39,11 @@
 <canvas id="view" role="img" aria-label="A bouquet of roses slowly blooming, drawn in colored ASCII characters"></canvas>
 <div class="tools">
   <button id="music" class="wait" aria-label="Music"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><g class="on"><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></g><g class="off"><path d="M17 9l5 6M22 9l-5 6"/></g></svg></button>
+  <button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M5 5l9 7-9 7z"/><path d="M18 5v14"/></svg></button>
   <button id="again" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
 </div>
 <div class="ui" id="ui"><span id="to">my valentine &#9829;</span></div>
+<div id="song" aria-live="polite"></div>
 
 <script>
 (() => {
@@ -495,14 +500,73 @@ function frame(now) {
   if (t > 11.5) ui.classList.add("on");
 }
 
-/* ---------------- music (Pachelbel's Canon in D, synthesised) ---------------- */
-let ac = null, master = null, wet = null, musicOn = true, musicTimer = 0, nextT = 0, chord = 0;
+/* ---------------- music: a small playlist of public-domain love songs, synthesised ---------------- */
+let ac = null, master = null, wet = null, musicOn = true, musicTimer = 0;
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
-const BASS = [50, 45, 47, 42, 43, 50, 43, 45];
-const ARP = [[62, 66, 69, 74], [64, 69, 73, 76], [62, 66, 71, 74], [61, 66, 69, 73], [62, 67, 71, 74], [62, 66, 69, 74], [62, 67, 71, 74], [64, 69, 73, 76]];
-const MEL1 = [78, 76, 74, 73, 71, 69, 71, 73];
-const MEL2 = [[78, 74], [76, 73], [74, 71], [73, 69], [71, 67], [69, 66], [71, 67], [73, 76]];
-const CH = 2.4, EIGHTH = CH / 8;
+// every track is a list of [time(s), midi, duration(s), volume, wave, reverbSend]
+const TRACKS = [];
+(function () {
+  // 1. Pachelbel - Canon in D
+  const BASS = [50, 45, 47, 42, 43, 50, 43, 45];
+  const ARP = [[62, 66, 69, 74], [64, 69, 73, 76], [62, 66, 71, 74], [61, 66, 69, 73], [62, 67, 71, 74], [62, 66, 69, 74], [62, 67, 71, 74], [64, 69, 73, 76]];
+  const MEL1 = [78, 76, 74, 73, 71, 69, 71, 73];
+  const MEL2 = [[78, 74], [76, 73], [74, 71], [73, 69], [71, 67], [69, 66], [71, 67], [73, 76]];
+  TRACKS.push({ name: "Canon in D", by: "Pachelbel", passes: 1, build() {
+    const CH = 2.4, E = CH / 8, ev = [], pat = [0, 1, 2, 3, 2, 1, 2, 3];
+    for (let i = 0; i < 32; i++) {
+      const c = i % 8, ph = (i / 8) | 0, t = i * CH;
+      ev.push([t, BASS[c] - 12, CH * .95, .2, "sine", .15], [t, BASS[c], CH * .9, .07, "triangle", .2]);
+      for (let k = 0; k < 8; k++) ev.push([t + k * E, ARP[c][pat[k]], 1.1, ph ? .05 : .075, "triangle", .5]);
+      if (ph === 1 || ph === 3) ev.push([t, MEL1[c] + (ph === 3 ? 12 : 0), CH * 1.1, .11, "triangle", .6]);
+      if (ph === 2) MEL2[c].forEach((n, k) => ev.push([t + k * CH / 2, n, CH * .6, .11, "triangle", .6]));
+      if (ph === 3) MEL2[c].forEach((n, k) => ev.push([t + k * CH / 2 + CH / 4, n + 12, CH * .5, .05, "sine", .6]));
+    }
+    return { ev, len: 32 * CH + 1.5 };
+  } });
+  // 2. Satie - Gymnopedie No. 1
+  TRACKS.push({ name: "Gymnopédie No. 1", by: "Satie", passes: 2, build() {
+    const B = 1.05, ev = [];
+    const G = [59, 62, 66, 69], D = [57, 61, 66, 69];
+    for (let bar = 0; bar < 12; bar++) {
+      const t = bar * 3 * B, g = bar % 2 === 0;
+      ev.push([t, g ? 43 : 50, 2.6 * B, .2, "sine", .3], [t, g ? 31 : 38, 2.8 * B, .12, "sine", .3]);
+      (g ? G : D).forEach((n, k) => { ev.push([t + B + k * .012, n, 1.9 * B, .055, "triangle", .5], [t + 2 * B + k * .012, n, 1.0 * B, .04, "triangle", .5]); });
+    }
+    const M = [[4, 0, 78, 2], [4, 2, 81, 1], [5, 0, 79, 1], [5, 1, 78, 1], [5, 2, 73, 1], [6, 0, 71, 1], [6, 1, 73, 1], [6, 2, 74, 1], [7, 0, 73, 3],
+               [8, 0, 78, 2], [8, 2, 81, 1], [9, 0, 79, 1], [9, 1, 78, 1], [9, 2, 73, 1], [10, 0, 71, 1], [10, 1, 73, 1], [10, 2, 74, 1], [11, 0, 73, 3]];
+    M.forEach(([bar, b, n, d]) => ev.push([(bar * 3 + b) * B, n, d * B * 1.1, .12, "triangle", .55]));
+    return { ev, len: 36 * B + 1.5 };
+  } });
+  // 3. Beethoven - Fur Elise
+  TRACKS.push({ name: "Für Elise", by: "Beethoven", passes: 3, build() {
+    const U = .2, ev = [], N = { E5: 76, D5s: 75, B4: 71, D5: 74, C5: 72, A4: 69, C4: 60, E4: 64, G4s: 68, B3: 59, A3: 57 };
+    const mel = [["E5", 1], ["D5s", 1], ["E5", 1], ["D5s", 1], ["E5", 1], ["B4", 1], ["D5", 1], ["C5", 1], ["A4", 3],
+      ["C4", 1], ["E4", 1], ["A4", 1], ["B4", 3], ["E4", 1], ["G4s", 1], ["B4", 1], ["C5", 3],
+      ["E4", 1], ["E5", 1], ["D5s", 1], ["E5", 1], ["D5s", 1], ["E5", 1], ["B4", 1], ["D5", 1], ["C5", 1], ["A4", 3],
+      ["C4", 1], ["E4", 1], ["A4", 1], ["B4", 3], ["E4", 1], ["C5", 1], ["B4", 1], ["A4", 5]];
+    let t = 0;
+    mel.forEach(([n, u]) => {
+      ev.push([t, N[n], Math.max(.35, u * U * 1.5), .11, "triangle", .35]);
+      if (u >= 3) ev.push([t, n === "A4" ? 45 : n === "B4" ? 40 : 45, 1.2, .09, "sine", .3], [t + U, n === "B4" ? 47 : 52, 1.0, .05, "triangle", .3]);
+      t += u * U;
+    });
+    return { ev, len: t + 2.2 };
+  } });
+  // 4. Greensleeves
+  TRACKS.push({ name: "Greensleeves", by: "Traditional", passes: 2, build() {
+    const U = .34, ev = [];
+    const mel = [[69, 2], [72, 4], [74, 2], [76, 3], [77, 1], [76, 2], [74, 4], [71, 2], [67, 3], [69, 1], [71, 2], [72, 4], [69, 2], [69, 3], [68, 1], [69, 2], [71, 4], [68, 2], [64, 6],
+      [69, 2], [72, 4], [74, 2], [76, 3], [77, 1], [76, 2], [74, 4], [71, 2], [67, 3], [69, 1], [71, 2], [72, 3], [71, 1], [69, 2], [68, 3], [66, 1], [68, 2], [69, 6]];
+    let t = 0; mel.forEach(([n, u]) => { ev.push([t, n + 12 - 12 + 0, u * U * 1.05, .12, "triangle", .45]); t += u * U; });
+    const bars = Math.ceil(t / (6 * U)), roots = [45, 48, 43, 45, 45, 40, 45, 48, 43, 45, 43, 40, 45, 45];
+    for (let b = 0; b < bars; b++) {
+      const bt = b * 6 * U, r = roots[b % roots.length];
+      ev.push([bt, r, 5 * U, .15, "sine", .25], [bt + 3 * U, r + 12, 2.5 * U, .07, "triangle", .3], [bt + 2 * U, r + 19, 3 * U, .05, "triangle", .3], [bt + 4 * U, r + 24, 2 * U, .04, "triangle", .3]);
+    }
+    return { ev, len: bars * 6 * U + 1.8 };
+  } });
+})();
+
 function tone(f, t, dur, vol, type, sendWet) {
   const o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(), g2 = ac.createGain();
   o.type = type || "triangle"; o.frequency.value = f; o2.type = "sine"; o2.frequency.value = f * 2; g2.gain.value = .22;
@@ -511,17 +575,26 @@ function tone(f, t, dur, vol, type, sendWet) {
   if (sendWet) { const w = ac.createGain(); w.gain.value = sendWet; g.connect(w); w.connect(wet); }
   o.start(t); o2.start(t); o.stop(t + dur + .05); o2.stop(t + dur + .05);
 }
-function playChord(i, t) {
-  const c = i % 8, phase = ((i / 8) | 0) % 4;
-  tone(mtof(BASS[c] - 12), t, CH * .95, .2, "sine", .15);
-  tone(mtof(BASS[c]), t, CH * .9, .07, "triangle", .2);
-  const pat = [0, 1, 2, 3, 2, 1, 2, 3];
-  for (let k = 0; k < 8; k++) tone(mtof(ARP[c][pat[k]]), t + k * EIGHTH, 1.1, phase ? .05 : .075, "triangle", .5);
-  if (phase === 1 || phase === 3) tone(mtof(MEL1[c] + (phase === 3 ? 12 : 0)), t, CH * 1.1, .11, "triangle", .6);
-  if (phase === 2) MEL2[c].forEach((n, k) => tone(mtof(n), t + k * CH / 2, CH * .6, .11, "triangle", .6));
-  if (phase === 3) MEL2[c].forEach((n, k) => tone(mtof(n + 12), t + k * CH / 2 + CH / 4, CH * .5, .05, "sine", .6));
+const songEl = document.getElementById("song");
+let trk = -1, cur = null, pass = 0, passT = 0, idx = 0, songTimer = 0;
+function loadTrack(n, at) {
+  trk = (n + TRACKS.length) % TRACKS.length; cur = TRACKS[trk].build(); pass = 0; idx = 0; passT = at;
+  songEl.textContent = `${TRACKS[trk].name} · ${TRACKS[trk].by}`; songEl.classList.add("on");
+  clearTimeout(songTimer); songTimer = setTimeout(() => songEl.classList.remove("on"), 6000);
 }
-function pump() { while (nextT < ac.currentTime + .6) { playChord(chord++, nextT); nextT += CH; } }
+function pump() {
+  for (let guard = 0; guard < 4000; guard++) {
+    if (idx >= cur.ev.length) {
+      passT += cur.len; idx = 0;
+      if (++pass >= TRACKS[trk].passes) { loadTrack(trk + 1, passT); }
+      continue;
+    }
+    const e = cur.ev[idx], at = passT + e[0];
+    if (at > ac.currentTime + .6) break;
+    if (at > ac.currentTime - .05) tone(mtof(e[1]), Math.max(at, ac.currentTime), e[2], e[3], e[4], e[5]);
+    idx++;
+  }
+}
 function initAudio() {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
   ac = new AC(); master = ac.createGain(); master.gain.value = 0;
@@ -537,7 +610,7 @@ function startAudio() {
   if (!musicOn) return;
   if (!ac && !initAudio()) return;
   ac.resume().then(syncBtn, () => {});
-  if (!musicTimer) { nextT = ac.currentTime + .15; pump(); musicTimer = setInterval(pump, 150); }
+  if (!musicTimer) { loadTrack(0, ac.currentTime + .15); pump(); musicTimer = setInterval(() => { if (ac.state === "running") pump(); }, 150); }
   master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(.8, ac.currentTime, .8);
   syncBtn();
 }
@@ -547,7 +620,15 @@ function toggleMusic() {
   else if (ac) { master.gain.setTargetAtTime(0, ac.currentTime, .15); setTimeout(() => { if (!musicOn) ac.suspend(); }, 600); }
   syncBtn();
 }
+function skipTrack() {
+  if (!musicOn) { musicOn = true; }
+  startAudio();
+  if (!ac) return;
+  master.gain.cancelScheduledValues(ac.currentTime); master.gain.setValueAtTime(.05, ac.currentTime); master.gain.setTargetAtTime(.8, ac.currentTime + .25, .5);
+  loadTrack(trk + 1, ac.currentTime + .3); pump(); syncBtn();
+}
 musicBtn.onclick = e => { e.stopPropagation(); toggleMusic(); };
+document.getElementById("next").onclick = e => { e.stopPropagation(); skipTrack(); };
 document.addEventListener("visibilitychange", () => { if (!ac) return; if (document.hidden) ac.suspend(); else if (musicOn) ac.resume(); });
 // some browsers allow autoplay; if so, start right away, otherwise the first touch starts it
 try { if (initAudio()) ac.resume().then(() => { if (ac.state === "running") startAudio(); syncBtn(); }, () => {}); } catch (e) {}
@@ -590,7 +671,7 @@ addEventListener("keydown", e => {
   if (e.key === "ArrowLeft") { yawU -= .12; idle = 0; } else if (e.key === "ArrowRight") { yawU += .12; idle = 0; }
   else if (e.key === "ArrowUp") pitchU = clamp(pitchU - .08, -.9, .9); else if (e.key === "ArrowDown") pitchU = clamp(pitchU + .08, -.9, .9);
   else if (e.key === "+" || e.key === "=") zoomU = clamp(zoomU * 1.1, .6, 1.7); else if (e.key === "-") zoomU = clamp(zoomU / 1.1, .6, 1.7);
-  else if (e.key === "m" || e.key === "M") toggleMusic();
+  else if (e.key === "m" || e.key === "M") toggleMusic(); else if (e.key === "n" || e.key === "N") skipTrack();
   else if (e.code === "Space" || e.key === "r" || e.key === "R") { e.preventDefault(); restart(); }
   startAudio();
 });
@@ -600,7 +681,7 @@ if (!gl) { ui.classList.add("on"); return; }
 glc.addEventListener("webglcontextlost", e => e.preventDefault());
 glc.addEventListener("webglcontextrestored", initGL);
 initGL(); layout(); requestAnimationFrame(frame);
-window.__ascii = { seek: s => { t0 = performance.now() - s * 1000; tPrev = s; } };
+window.__ascii = { tracks: TRACKS, seek: s => { t0 = performance.now() - s * 1000; tPrev = s; } };
 })();
 </script>
 </body>
