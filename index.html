@@ -203,7 +203,7 @@ const span = (a,b) => clamp((t-a)/(b-a),0,1);
 const R_ = (a,b) => a + (b-a)*Math.random();
 const pick = a => a[Math.floor(Math.random()*a.length)];
 const STAR_GOLD = [1,.86,.18];
-let starYaw = 0, starDrag = 0, landYaw = null;
+let starYaw = 0, starDrag = 0;
 
 /* ---------- pixel lettering: every letter is built from little 3D blocks ---------- */
 const FONT5 = {
@@ -272,8 +272,62 @@ function drawArt(art, x, y, alpha, shine, clipW, clipX=0){   // shine: position 
   ctx.globalAlpha = 1;
 }
 
+function textMask(text, family, maxCols, maxRows, stretch){
+  const cv = document.createElement("canvas"), c = cv.getContext("2d", {willReadFrequently:true});
+  c.font = `900 100px ${family}`;
+  const m = c.measureText(text), asc = m.actualBoundingBoxAscent || 72, desc = m.actualBoundingBoxDescent || 2, h100 = asc+desc;
+  let f = maxCols*CW*.96/m.width*100;
+  const sy = clamp(maxRows*CH*.9/(h100*f/100), 1, stretch);          // tall, condensed letters read better in a cell grid
+  if(h100*f/100*sy > maxRows*CH*.9) f = maxRows*CH*.9/(h100/100*sy);
+  const tw = m.width*f/100, th = h100*f/100*sy;
+  const cols = Math.max(1, Math.ceil(tw/CW)+2), rows = Math.max(1, Math.ceil(th/CH)+1);
+  cv.width = cols*CW; cv.height = rows*CH;
+  c.font = `900 ${f.toFixed(2)}px ${family}`; c.fillStyle = "#fff"; c.textBaseline = "alphabetic";
+  c.setTransform(1,0,0,sy,(cv.width-tw)/2,(cv.height-th)/2 + asc*f/100*sy);
+  c.fillText(text, 0, 0);
+  const d = c.getImageData(0,0,cv.width,cv.height).data, cov = new Float32Array(cols*rows), lit = new Float32Array(cols*rows);
+  for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){
+    let s = 0, n = 0;
+    for(let y=r*CH; y<(r+1)*CH; y+=2) for(let x=q*CW; x<(q+1)*CW; x+=2){ s += d[(y*cv.width+x)*4+3]; n++; }
+    cov[r*cols+q] = s/(n*255);
+  }
+  const at = (q,r) => q<0||r<0||q>=cols||r>=rows ? 0 : cov[r*cols+q];
+  for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){          // emboss: light from the upper left
+    const dx = (at(q+1,r)-at(q-1,r))/2, dy = (at(q,r-1)-at(q,r+1))/2;
+    lit[r*cols+q] = clamp(.55 + (dx*L[0] + dy*L[1])*-1.6, .15, 1);
+  }
+  return {cols, rows, cov, lit};
+}
+
+
+function draw2026(){
+  if(t < T_2026 || !MASK26) return;
+  const m = MASK26, a = smooth(span(T_2026, T_2026+1.8));
+  const c0 = Math.round(CX - m.cols/2), r0 = Math.round(TOP + 23*D - m.rows/2 + (1-a)*6*D);   // rises up from behind the tree
+  for(let r=0;r<m.rows;r++){ const rr = r0+r; if(rr<0||rr>=ROWS) continue; const u = r/m.rows;
+    for(let q=0;q<m.cols;q++){ const cc = c0+q, j = r*m.cols+q, cv = m.cov[j]; if(cc<0||cc>=COLS||cv<.07) continue;
+      const b = clamp(cv*(.4+.6*m.lit[j]),0,1), k = .55*b*a*(.8+.2*Math.sin(t*2.2-q*.22+r*.3));
+      setCell(rr*COLS+cc, RAMP.charCodeAt(clamp(Math.floor(b*(RAMP.length-1)),2,RAMP.length-1)), k, k*(.78-.45*u), k*(.26-.1*u));
+    } }
+}
+function drawCongrats(){                          // on its own half-size letter grid, behind everything in the main grid
+  if(t < T_CONG || !MASKCG) return;
+  const m = MASKCG, cgY = FG.cg0 + (FG.cg1-FG.cg0)*boardPose().u, a = span(T_CONG, T_CONG+1.3);
+  const c0 = Math.round(CX*2 - m.cols/2), r0 = Math.round(cgY*2 - m.rows/2), sw = cellW/2, sh_ = cellH/2;
+  const sweep = ((t-T_CONG)*56) % (m.cols+80) - 40, CHS = "+*#%@";
+  for(let r=0;r<m.rows;r++){ const u = r/m.rows;
+    for(let q=0;q<m.cols;q++){ const j = r*m.cols+q, cv = m.cov[j]; if(cv < .3) continue;
+      const d = Math.abs(q-m.cols/2)/(m.cols/2), rv = clamp((a*1.35-d)/.35,0,1); if(rv <= 0) continue;
+      const sh = Math.exp(-Math.pow((q-sweep)/9,2)), b = m.lit[j];
+      const k = (.6+.45*b)*rv + sh*.45 + (1-rv)*.8;
+      const R = Math.min(1,k), G = Math.min(1,k*(.86-.2*u)+sh*.2), Bl = Math.min(1,k*(.42-.25*u)+sh*.45);
+      const ri = (R*15+.5)|0, gi = (G*15+.5)|0, bi = (Bl*15+.5)|0;
+      ctx.drawImage(glyph(CHS.charCodeAt(clamp(Math.floor(b*5),0,4)), ri*256+gi*16+bi, ri,gi,bi, 1), Math.round((c0+q)*sw), Math.round((r0+r)*sh_));
+    } }
+}
+
+
 /* ---------- the Thai texts ---------- */
-const TREE_MSG = "สุขสันต์เดือนธันวา";
 const WISH = ["ขอแสดงความยินดี|กับพี่ๆ |นายทหารใหม่|ทุกท่านครับ",
               "ขอให้พี่ทุกท่าน |จบลงไปลงหน่วย|ได้อย่างราบรื่น",
               "ประสบผลสำเร็จ|ในหน้าที่การงานครับ",
@@ -283,11 +337,12 @@ const THAI_FONT = "'Noto Sans Thai', 'Sarabun', 'Leelawadee UI', Thonburi, Tahom
 const SEG = (typeof Intl !== "undefined" && Intl.Segmenter) ? new Intl.Segmenter("th", {granularity:"grapheme"}) : null;
 const graphemes = s => SEG ? Array.from(SEG.segment(s), x => x.segment) : (s.match(/.[ัำ-ฺ็-๎]*/gu) || []);
 const PX = {};
+let MASK26 = null, MASKCG = null;
 let WISHL = null;
 function layoutWish(dpr){
-  const top = FG.msgTop*cellH, bottom = (UR-1)*cellH, cx = canvas.width/2, maxW = Math.min(canvas.width*.92, 1000*dpr);
+  const top = FG.msgTop*cellH, bottom = UR*cellH - (PX.shark ? PX.shark.height + 16*dpr : cellH), cx = canvas.width/2, maxW = Math.min(canvas.width*.92, 1000*dpr);
   const mc = document.createElement("canvas").getContext("2d");
-  let B = Math.max(2, Math.round(1.8*dpr)), px = 14, lines = [], lineH = 0, total = 0;
+  let B = Math.max(2, Math.round(1.45*dpr)), px = 13, lines = [], lineH = 0, total = 0;
   for(let tries=0; tries<24; tries++){
     mc.font = `700 ${px}px ${THAI_FONT}`; lines = [];
     const lim = maxW/B - 4;
@@ -298,7 +353,7 @@ function layoutWish(dpr){
     }
     lineH = Math.ceil(px*1.75)*B; total = (lines.length + 1.5)*lineH;
     if(total <= bottom-top) break;
-    if(B > 2) B--; else if(px > 11) px--; else break;
+    if(B > 2) B--; else if(px > 8) px--; else break;
   }
   const depth = Math.max(1, Math.round(B*.6)), y0 = top + Math.max(0, (bottom-top-total)*.3);
   const cream = (x,y,h) => { const u = y/h; return [1, .97-.1*u, .86-.25*u]; };
@@ -325,26 +380,19 @@ function layoutFinale(dpr, vw){
   const uw = COLS*CW, uh = UR*CH;
   FG.mid = UR*.47;
   FG.Rbig = Math.min(uw, uh)*.36;
-  const ext = Math.min(uw*.85, uh*.5);              // the board sits at 45 degrees, so it needs about the same width and height
-  FG.BH = ext/.72/4.6; FG.BW = FG.BH*3.6; FG.T = FG.BH*.14; FG.ext = ext;
-  FG.s1 = Math.min(.9, uh*.36/ext);
-  FG.by0 = UR*.56; FG.by1 = 1 + ext*FG.s1/2/CH;
-  // pixel lettering
-  const m26 = bitsFont("2026"), B26 = Math.max(2, Math.floor(Math.min(COLS*cellW*.86/m26.w, 16*D*cellH/7)));
-  PX.y2026 = pixelArt(m26, B26, (x,y) => { const u = y/6; return [1, .82-.45*u, .3-.12*u]; }, Math.round(B26*.5));
-  const mt = bitsText(TREE_MSG, 14, 800), Bt = Math.max(2, Math.min(Math.round(3*dpr), Math.floor(COLS*cellW*.62/mt.w)));
-  const tint = [[1,.28,.25],[1,.8,.28],[.35,.9,.42]];
-  PX.tree = pixelArt(mt, Bt, (x,y) => { let g = 0; while(g < mt.cuts.length-2 && mt.cuts[g+1] <= x) g++;
-    const c = tint[g%3], k = 1.08 - .3*y/mt.h; return [c[0]*k, c[1]*k, c[2]*k]; }, Math.max(1, Math.round(Bt*.7)));
-  const mc = bitsFont("CONGRATULATIONS"), Bc = Math.max(2, Math.floor(Math.min(canvas.width*.92/mc.w, UR*cellH*.1/7)));
-  PX.cg = pixelArt(mc, Bc, (x,y) => { const u = y/6, l = Math.floor(x/6); return [1, .92-.32*u - (l%2)*.06, .45-.35*u]; }, Math.round(Bc*.9));
+  const ext = Math.min(uw*.9, uh*.48);              // the board turns in 3D at about 45 degrees: it needs about the same width and height
+  FG.BH = ext/.6/4.6; FG.BW = FG.BH*3.6; FG.T = FG.BH*.24; FG.ext = ext;
+  FG.by0 = UR*.54; FG.by1 = 1 + ext/2/CH;
+  MASK26 = textMask("2026", "'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif", Math.min(COLS-2, Math.round(78*D)), Math.round(18*D), 1.5);
+  MASKCG = textMask("CONGRATULATIONS", "Impact, Haettenschweiler, 'Arial Narrow', 'Helvetica Neue', 'Roboto Condensed', Arial, sans-serif",
+                    2*Math.floor(Math.min(COLS*.94, FG.BW*1.3/CW)), 2*clamp(Math.round(UR*.12), 5, 14), 2.4);   // drawn with half-size letters
   const Bs = Math.max(2, Math.round(1.6*dpr));
   PX.shark = sharkArt(Bs, false); PX.sharkBlink = sharkArt(Bs, true);
-  const md = bitsFont("DOO DOO DOO!");
-  PX.doo = pixelArt(md, Math.max(2, Math.round(1.1*dpr)), (x,y) => [.55+.03*y, .9, 1], 1);
-  const cgRows = PX.cg.height/cellH;
+  const md = bitsText("ตาราเล่ตาลล่า", 12, 800);
+  PX.doo = pixelArt(md, Math.max(2, Math.round(1.2*dpr)), (x,y) => [.6+.02*y, .92, 1], 1);
+  const cgRows = MASKCG.rows/2;
   FG.cg0 = Math.max(cgRows/2+1, (FG.by0 - ext/2/CH)*.5);
-  FG.cg1 = FG.by1 + ext*FG.s1/2/CH + .8 + cgRows/2;
+  FG.cg1 = FG.by1 + ext/2/CH + .8 + cgRows/2;
   FG.msgTop = FG.cg1 + cgRows/2 + 1;
   layoutWish(dpr);
 }
@@ -426,19 +474,26 @@ function cam(){
   }
   return {sc, cp, sp, baseRow, sr: baseRow - (Y1+.06)*cp*sc/CH};
 }
-// the shoulder board lies at 45 degrees (button end up-left, like on the shoulder), tipped back a little
-const BRc = Math.cos(-Math.PI/4), BRs = Math.sin(-Math.PI/4), BYc = Math.cos(-.28), BYs = Math.sin(-.28), BTc = Math.cos(.45), BTs = Math.sin(.45);
-const bRot = (x,y,z) => { const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, x2 = x1*BYc + z*BYs, z2 = -x1*BYs + z*BYc;
-  return [x2, y1*BTc - z2*BTs, y1*BTs + z2*BTc]; };
-const bInv = (x,y,z) => { const y2 = y*BTc + z*BTs, z2 = -y*BTs + z*BTc, x1 = x*BYc - z2*BYs, z1 = x*BYs + z2*BYc;
-  return [x1*BRc + y2*BRs, -x1*BRs + y2*BRc, z1]; };
+// the shoulder board: 45 degrees about z (button end up-left), tipped 45 degrees about x, and turning about y
+let BRc = 1, BRs = 0, BTc = 1, BTs = 0, BYc = 1, BYs = 0;
+function setBoardRot(){
+  const tt = Math.max(0, t - T_RISE), rot = -Math.PI/4 + .12*Math.sin(tt*.7), tilt = Math.PI/4 + .1*Math.sin(tt*.45), yaw = .85*Math.sin(tt*.55) - .2 + starDrag;   // dragging turns it too
+  BRc = Math.cos(rot); BRs = Math.sin(rot); BTc = Math.cos(tilt); BTs = Math.sin(tilt); BYc = Math.cos(yaw); BYs = Math.sin(yaw);
+}
+const bRot = (x,y,z) => { const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*BTc - z*BTs, z2 = y1*BTs + z*BTc;
+  return [x1*BYc + z2*BYs, y2, -x1*BYs + z2*BYc]; };
+const STc = Math.cos(.08), STs = Math.sin(.08);         // the star on it is tipped toward you, so its five points stay clear
+const sRot = (x,y,z) => { const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*STc - z*STs, z2 = y1*STs + z*STc;
+  return [x1*BYc + z2*BYs, y2, -x1*BYs + z2*BYc]; };
+const bInv = (x,y,z) => { const x1 = x*BYc - z*BYs, z2 = x*BYs + z*BYc, y1 = y*BTc + z2*BTs, z1 = -y*BTs + z2*BTc;
+  return [x1*BRc + y1*BRs, -x1*BRs + y1*BRc, z1]; };
 function boardPose(){
   const u = smoother(span(T_TEXT, T_TEXT+T_SLIDE));
-  return {x:CX, y:FG.by0 + (FG.by1-FG.by0)*u, s:1 + (FG.s1-1)*u, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
+  return {x:CX, y:FG.by0 + (FG.by1-FG.by0)*u, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
 }
 function slotOf(B){
-  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.62, 0, FG.T*B.s/2);
-  return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.5};
+  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.62, 0, FG.T*B.s/2 + H*.02);
+  return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.66};
 }
 function starPose(C){
   if(t < T_STAR) return null;
@@ -460,10 +515,16 @@ const STAR_TRIS = (() => {
   return out;
 })();
 let starMask = new Uint8Array(1);
-function drawStar(P, yawS, tilt, col, bright){
-  if(!P || P.R < 2) return;
+function screenRot(yawS, tilt){
   const cy = Math.cos(yawS), sy = Math.sin(yawS), ct = Math.cos(tilt), st = Math.sin(tilt);
-  const rot = p => { const x = p[0]*cy + p[2]*sy, z = -p[0]*sy + p[2]*cy; return [x, p[1]*ct - z*st, z*ct + p[1]*st]; };
+  return p => { const x = p[0]*cy + p[2]*sy, z = -p[0]*sy + p[2]*cy; return [x, p[1]*ct - z*st, z*ct + p[1]*st]; };
+}
+function boardStarRot(spin){                          // star lying on the board, one point toward the button
+  const c = Math.cos(spin), s = Math.sin(spin);
+  return p => { const x = p[0]*c - p[1]*s, y = p[0]*s + p[1]*c; return sRot(-y, x, p[2]*1.2); };
+}
+function drawStar(P, rot, col, bright){
+  if(!P || P.R < 2) return;
   const T = [];
   for(const tri of STAR_TRIS){
     const a = rot(tri[0]), b = rot(tri[1]), c = rot(tri[2]);
@@ -489,9 +550,10 @@ function drawStar(P, yawS, tilt, col, bright){
     }
     if(!best) continue;
     // brighter along the raised centre ridge, a hot glint near the middle: reads as a sculpted, metal star
-    const w0 = clamp(1-bs-bu, 0, 1), small = P.R/CW < 14 ? .22 : 0, v = clamp(best.bb*(.78+.4*w0) + best.spec*(.7+.6*w0) + small, 0, 1);
-    const k = (.32+.85*v)*bright, hl = best.spec*(.35+.5*w0)*bright, i = r*COLS+q;
-    setCell(i, RAMP.charCodeAt(clamp(Math.floor(v*(RAMP.length-1)), 3, RAMP.length-1)),
+    const w0 = clamp(1-bs-bu, 0, 1), small = P.R/CW < 14 ? .25 : .08, v = clamp(best.bb*(.78+.4*w0) + best.spec*(.7+.6*w0) + small, 0, 1);
+    const vv = P.cut ? .45 + .55*v : v;               // on the board: always bright and solid, so it reads clearly
+    const k = (.32+.85*vv)*bright, hl = best.spec*(.35+.5*w0)*bright, i = r*COLS+q;
+    setCell(i, RAMP.charCodeAt(clamp(Math.floor(vv*(RAMP.length-1)), P.cut ? 9 : 3, RAMP.length-1)),
       Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl*.9), Math.min(1,col[2]*k+hl*.5));
     starMask[i] = 1; hits.push(i);
     if(v > .72) owner[i] = 1;
@@ -524,8 +586,10 @@ function drawRays(P, inten){
 }
 function drawStarAll(C){
   const P = starPose(C); if(!P) return;
-  drawRays(P, t < T_RISE ? 1 : .3 + .4*Math.exp(-Math.max(0,t-T_LAND)*2));
-  drawStar(P, starYaw, .16 + .06*Math.sin(t*.8), STAR_GOLD, .9 + .12*Math.sin(t*4));
+  drawRays(P, t < T_RISE ? 1 : t < T_LAND ? .3 : .5*Math.exp(-(t-T_LAND)*2));
+  const rot = t < T_DROP ? screenRot(starYaw, .16 + .06*Math.sin(t*.8))
+            : boardStarRot(t < T_LAND ? Math.pow(1-span(T_DROP, T_LAND), 2)*6*Math.PI : 0);
+  drawStar(P, rot, STAR_GOLD, t >= T_DROP ? 1.08 : .9 + .12*Math.sin(t*4));
 }
 
 /* ---------- Royal Thai Army shoulder board: a black slab with gold piping and a gold button, ray-traced in 3D ---------- */
@@ -676,6 +740,7 @@ function world(C){
       if(x>=0&&x<COLS&&y>=0&&y<ROWS){ const f=(1-j/nj)*(1-ph*.5); setCell(y*COLS+x, (j===0?"*":j<4?"=":"-").charCodeAt(0), f,.95*f,.8*f); } }
   }
   drawSnow(false);
+  draw2026();
 
   // tree
   depthBuf.fill(-1e9);
@@ -710,7 +775,7 @@ function world(C){
   glowPass();
 }
 function frame(){
-  chars.fill(0); colr.fill(0); owner.fill(0);
+  chars.fill(0); colr.fill(0); owner.fill(0); setBoardRot();
   const C = cam(), W = worldFade();
   if(W > 0){
     world(C);
@@ -732,22 +797,13 @@ function frame(){
 
 function draw(){
   ctx.fillStyle = "#080a12"; ctx.fillRect(0,0,canvas.width,canvas.height);
-  const W = worldFade(), cx = canvas.width/2;
-  // behind the grid: 2026 rising up behind the tree, CONGRATULATIONS behind the board and fireworks
-  if(t >= T_2026 && W > 0){ const A = PX.y2026, a = smooth(span(T_2026, T_2026+1.8));
-    drawArt(A, Math.round(cx - A.width/2), Math.round((TOP+23*D)*cellH - A.height/2 + (1-a)*6*D*cellH), .34*a*W, (t*.15)%1.4); }
-  if(t >= T_CONG){ const A = PX.cg, a = smooth(span(T_CONG, T_CONG+1.2)), cgY = FG.cg0 + (FG.cg1-FG.cg0)*boardPose().u;
-    const half = A.width/2*a;                         // opens out from the middle
-    drawArt(A, Math.round(cx - A.width/2), Math.round(cgY*cellH - A.height/2), 1, ((t-T_CONG)*.35)%1.6, half*2, A.width/2-half); }
+  drawCongrats();                                   // behind the board and the fireworks
   for(let i=0;i<chars.length;i++){
     const code = chars[i]; if(!code || code===32) continue;
     const r=(Math.min(1,colr[i*3])*15+.5)|0, g=(Math.min(1,colr[i*3+1])*15+.5)|0, b=(Math.min(1,colr[i*3+2])*15+.5)|0;
     if(!(r|g|b)) continue;
     ctx.drawImage(glyph(code, r*256+g*16+b, r,g,b), Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH));
   }
-  // in front: สุขสันต์เดือนธันวา under the tree
-  if(t > T_MSG && W > 0){ const A = PX.tree, n = Math.floor((t-T_MSG)*9), k = Math.min(n, A.cuts.length-1);
-    drawArt(A, Math.round(cx - A.width/2), Math.round((TOP+58*D)*cellH - A.height/2), W, (t*.2)%1.4, k >= A.cuts.length-1 ? A.width : A.cuts[k]*A.B); }
   // the wish, typed out letter by letter over a soft dark panel
   if(WISHL && t >= T_TYPE-.8){
     const a = smooth(span(T_TYPE-.8, T_TYPE+.4)), Pn = WISHL.panel, n = (t-T_TYPE)*17;
@@ -785,7 +841,7 @@ canvas.addEventListener("pointermove", e => {
   const k = Math.max(cssCell, .45);                 // CSS px -> canvas units
   const turn = -dx/k*.008, now = performance.now();
   yaw += turn;
-  if(t >= T_LAND) starDrag += turn*1.5; else if(t >= T_ZOOM) starYaw += turn*1.5;   // in the finale, dragging spins the star
+  if(t >= T_LAND) starDrag += turn*.8; else if(t >= T_ZOOM) starYaw += turn*1.5;   // in the finale, dragging spins the star
   else pitch = clamp(pitch + dy/k*.004, -.15, .85);
   yawVel = clamp(turn / Math.max((now-lastMove)/1000, 1/60), -8, 8); lastMove = now;
 });
@@ -984,7 +1040,7 @@ function hud(){
 pauseBtn.addEventListener("click", () => setPaused(!paused));
 function replay(){
   t = 0; resetView(); setPaused(false);
-  parts.length = 0; nextRocket = T_CONG; rockets = 0; starDrag = 0; landYaw = null;
+  parts.length = 0; nextRocket = T_CONG; rockets = 0; starDrag = 0;
   if(musicOn && tracks && tracks[0]) goScene(0, 1.2);
 }
 document.getElementById("replay").addEventListener("click", replay);
@@ -1008,20 +1064,13 @@ window.addEventListener("keydown", e => {
 
 /* ---------- loop ---------- */
 function step(dt){
-  const t0 = t; t += dt;
+  const t0 = t; t += dt; starDrag *= Math.exp(-dt*.6); setBoardRot();
   if(!touches.size){ yawVel += (SPIN-yawVel)*Math.min(1,dt*1.2); yaw += yawVel*dt; }
   for(const s of snow){ s.y += s.v*dt; s.x += Math.sin(t*.8+s.p)*.6*dt;
     if(s.y>=ROWS) s.y -= ROWS; s.x = ((s.x%COLS)+COLS)%COLS; }
   // the star: gentle sway on the tree, then a spin that speeds up, falls, and settles on the board
   if(t < T_ZOOM) starYaw = .45*Math.sin(t*.9);
   else if(t < T_LAND) starYaw += dt*(t < T_SPIN ? 2.2*smooth(span(T_ZOOM, T_SPIN)) : 2.2 + 1.5*smooth(span(T_RISE, T_LAND)));
-  else {                                             // on the board: faces you, sways, and does a full turn every few seconds
-    if(t0 < T_LAND) landYaw = starYaw;
-    starDrag *= Math.exp(-dt*1.2);
-    const ph = (t-T_LAND) % 5, target = starDrag + .3*Math.sin((t-T_LAND)*1.4) + (ph < 1.3 ? smoother(ph/1.3)*TAU : 0);
-    const w = landYaw == null ? 1 : smooth((t-T_LAND)/1.2), ly = landYaw == null ? target : landYaw - TAU*Math.round((landYaw-target)/TAU);
-    starYaw = ly + (target-ly)*w;
-  }
   if(t > T_RISE && t < T_LAND){                      // sparkling trail behind the falling star
     const S = starPose(null);
     for(let k=0;k<3;k++) spark(S.x*CW + R_(-.3,.3)*S.R, S.y*CH + R_(-.3,.3)*S.R, R_(-25,25), R_(-25,25) + (t < T_DROP ? 60 : -40),
