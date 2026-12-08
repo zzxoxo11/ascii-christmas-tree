@@ -58,7 +58,7 @@ canvas { -webkit-touch-callout:none; }
 <script>
 (() => {
 "use strict";
-const TAU = Math.PI * 2, CW = 9, CH = 14, SCALE = 300, PITCH = 0.18, SPIN = Math.PI / 10;
+const TAU = Math.PI * 2, CW = 9, CH = 14, D = 1.4, SCALE = 300*D, PITCH = 0.18, SPIN = Math.PI / 10;
 const Y0 = 0.22, Y1 = 1.95;
 const T_GROW=[0.8,6.5], T_GARLAND=[6.5,8.5], T_BAUBLE=[8.5,10.5], T_LIGHTS=[10,12], T_GIFTS=[11,13], T_STAR=13, T_MSG=14, T_2026=14.6;
 // finale: zoom into the star -> the star alone, spinning -> it falls onto a Royal Thai Army shoulder board
@@ -87,13 +87,13 @@ function add(x,y,z,nx,ny,nz,col,kind,t0,phase=0,fall=0,bonus=0){
   pts.push([x,y,z,nx/l,ny/l,nz/l,col[0],col[1],col[2],kind,t0,phase,fall,bonus]);
 }
 // trunk
-for(let i=0;i<1500;i++){ const a=rnd()*TAU, y=rnd()*(Y0+.25), k=.8+.3*rnd();
+for(let i=0;i<1500*D*D;i++){ const a=rnd()*TAU, y=rnd()*(Y0+.25), k=.8+.3*rnd();
   add(Math.cos(a)*.07,y,Math.sin(a)*.07, Math.cos(a),0,Math.sin(a), BROWN.map(v=>v*k), DIFFUSE, .4+y); }
 // needles: whorls of drooping branches
 for(let i=0;i<26;i++){
   const yy = Y0+.02 + (Y1-.06-Y0-.02)*i/25, u=(yy-Y0)/(Y1-Y0), R=envelope(yy)+.05, nb=Math.floor(6+12*(1-u));
   for(let b=0;b<nb;b++){
-    const a = TAU*(b+.5*rnd())/nb + i*.77, L=R*uni(.85,1.08), n=Math.floor(25+270*L), dx=Math.cos(a), dz=Math.sin(a);
+    const a = TAU*(b+.5*rnd())/nb + i*.77, L=R*uni(.85,1.08), n=Math.floor((25+270*L)*D*D), dx=Math.cos(a), dz=Math.sin(a);
     for(let j=0;j<n;j++){
       const s=Math.pow(rnd(),.65), sp=(.025+.09*s)*gauss(), sl=s*L;
       const x=dx*sl - dz*sp, z=dz*sl + dx*sp, y=yy+.06*sl-.20*sl*sl+.012*gauss();
@@ -104,13 +104,14 @@ for(let i=0;i<26;i++){
   }
 }
 // garland
-for(let i=0;i<2600;i++){
-  const u=i/2599, yg=Y0+.15+(Y1-Y0-.45)*u, a=TAU*3.6*u+.9, sw=-.07*Math.abs(Math.sin(a*2.5)), r=envelope(yg)+.07;
+const NG = Math.round(2600*D);
+for(let i=0;i<NG;i++){
+  const u=i/(NG-1), yg=Y0+.15+(Y1-Y0-.45)*u, a=TAU*3.6*u+.9, sw=-.07*Math.abs(Math.sin(a*2.5)), r=envelope(yg)+.07;
   for(let k=0;k<4;k++) add(Math.cos(a)*r+.016*gauss(), yg+sw+.016*gauss(), Math.sin(a)*r+.016*gauss(),
     Math.cos(a)+.6*gauss(), .3+.6*gauss(), Math.sin(a)+.6*gauss(), GOLD, SHINY, T_GARLAND[0]+u*(T_GARLAND[1]-T_GARLAND[0]), 0,0,.02);
 }
 // baubles
-const ball = sphere(160);
+const ball = sphere(Math.round(160*D*D));
 for(let k=0;k<52;k++){
   const yb=uni(Y0+.08,Y1-.2), a=rnd()*TAU, rb=envelope(yb)*.95+.04, rad=uni(.035,.05), p=rnd();
   const col = p<.6?RED:p<.85?GOLD:SILVER, t0=T_BAUBLE[0]+(yb-Y0)/(Y1-Y0)*2+.3*rnd();
@@ -125,14 +126,14 @@ for(let i=0;i<170;i++){
   add(Math.cos(a)*r, y-.02, Math.sin(a)*r, Math.cos(a),.3,Math.sin(a), col, LIGHT, t0, rnd()*TAU, 0, .05);
 }
 // presents
-const loop = sphere(80);
+const loop = sphere(Math.round(80*D*D));
 [[.3,1.02,.30,.24,.28,.4,RED,GOLD],[1.5,1.08,.26,.30,.26,1,GOLD,RED],[2.6,1.0,.34,.18,.26,1,GREEN,RED],
  [3.7,1.08,.24,.26,.24,.3,BLUE,GOLD],[4.7,1.02,.30,.22,.30,.1,WHITE,RED],[5.6,1.10,.22,.30,.22,.7,RED,WHITE]]
 .forEach(([ang,dist,w,h,d,rot,body,rib],g) => {
   const areas=[w*d,h*d,h*d,h*w,h*w], total=areas.reduce((a,b)=>a+b), cr=Math.cos(rot), sr=Math.sin(rot);
   const ox=Math.cos(ang)*dist, oz=Math.sin(ang)*dist, t0=T_GIFTS[0]+2*g/6;
   const put=(lx,ly,lz,nx,ny,nz,col)=>add(lx*cr+lz*sr+ox, ly, -lx*sr+lz*cr+oz, nx*cr+nz*sr, ny, -nx*sr+nz*cr, col, SHINY, t0, 0, 1.6, .01);
-  const m=Math.floor(5000*total);
+  const m=Math.floor(5000*D*D*total);
   for(let i=0;i<m;i++){
     let pick=rnd()*total, f=0; while(f<4 && pick>areas[f]){ pick-=areas[f]; f++; }
     const a=rnd()-.5, b=rnd()-.5;
@@ -158,17 +159,17 @@ function layout(){
   const vw = canvas.clientWidth || 360, vh = canvas.clientHeight || 640;
   const bar = document.getElementById("bar").offsetHeight + 4;
   const usable = Math.max(vh - bar, 200);
-  // the tree + message need about 82 x 62 cells
-  const k = Math.min(vw/(82*CW), usable/(62*CH));
+  // the tree + message need about 82 x 62 cells (times D for the finer grid)
+  const k = Math.min(vw/(82*D*CW), usable/(62*D*CH));
   cssCell = k;
   canvas.width = Math.round(vw*dpr); canvas.height = Math.round(vh*dpr);
   cellW = CW*k*dpr; cellH = CH*k*dpr;
   COLS = Math.ceil(vw/(CW*k)); ROWS = Math.ceil(vh/(CH*k));
-  CX = COLS/2; TOP = Math.max(0, Math.floor((usable/(CH*k) - 62)/2)); UR = usable/(CH*k);
+  CX = COLS/2; TOP = Math.max(0, Math.floor((usable/(CH*k) - 62*D)/2)); UR = usable/(CH*k);
   const N = COLS*ROWS;
-  chars = new Uint16Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3);
+  chars = new Uint16Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3); starMask = new Uint8Array(N);
   atlas = new Map();
-  const r = mulberry(11), count = Math.min(900, Math.round(N*.06));
+  const r = mulberry(11), count = Math.min(1700, Math.round(N*.05));
   snow = Array.from({length:count}, () => ({x:r()*COLS, y:r()*ROWS, v:1.5+r()*3.5, p:r()*TAU,
     c:"++++..*".charCodeAt(Math.floor(r()*7)), b:.35+r()*.65, front:r()<.12}));
   layoutFinale(dpr, vw);
@@ -177,14 +178,13 @@ function glyph(code, key, r,g,b, half=0){
   const id = (code*4096 + key)*2 + half; let s = atlas.get(id);
   if(!s){
     if(atlas.size > 9000) atlas.clear();
-    const thai = code >= CLUSTER_BASE, pad = thai ? Math.ceil(cellH*.7) : 0, padB = thai ? Math.ceil(cellH*.5) : 0;   // Thai: 2 cells wide, marks rise above / tails drop below
     const hw = half ? cellW/2 : cellW, hh = half ? cellH/2 : cellH;
-    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(hw)) * (thai?2:1); s.height = Math.max(1,Math.ceil(hh)) + pad + padB; s.pad = pad;
+    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(hw)); s.height = Math.max(1,Math.ceil(hh));
     const c = s.getContext("2d");
-    c.font = "bold " + ((thai?1.9:15/14)*hh).toFixed(2) + "px " + (thai ? "'Noto Sans Thai', 'Sarabun', Tahoma, 'Leelawadee UI', Thonburi, " : "") + "Consolas, Menlo, 'DejaVu Sans Mono', monospace";
+    c.font = "bold " + (15/14*hh).toFixed(2) + "px Consolas, Menlo, 'DejaVu Sans Mono', monospace";
     c.textAlign = "center"; c.textBaseline = "middle";
     c.fillStyle = `rgb(${r*17},${g*17},${b*17})`;
-    c.fillText(thai ? CLUSTERS[code-CLUSTER_BASE] : String.fromCharCode(code), s.width/2, pad + hh/2);
+    c.fillText(String.fromCharCode(code), s.width/2, hh/2);
     atlas.set(id, s);
   }
   return s;
@@ -194,15 +194,6 @@ function glyph(code, key, r,g,b, half=0){
 let t = 0, yaw = 0, yawVel = SPIN, pitch = PITCH, scale = SCALE, paused = false;
 const L = (()=>{ const v=[-.45,.55,.7], l=Math.hypot(...v); return v.map(a=>a/l); })();
 const HV = (()=>{ const v=[L[0],L[1],L[2]+1], l=Math.hypot(...v); return v.map(a=>a/l); })();
-// Thai: a base letter plus its combining marks must share one cell, so split into clusters
-const CLUSTER_BASE = 0xF000, CLUSTERS = [];
-const MSG_WORDS = ["สุขสันต์", "เดือน", "ธันวา"];
-const MSG_CELLS = [];        // cell codes, 0 = blank
-MSG_WORDS.forEach((w, wi) => {
-  if(wi) MSG_CELLS.push(0);
-  const parts = w.match(/[\u0E40-\u0E44]?[\u0E01-\u0E2E][\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]*|[\u0E30\u0E32\u0E33]/gu);
-  parts.forEach(cl => { CLUSTERS.push(cl); MSG_CELLS.push(CLUSTER_BASE + CLUSTERS.length - 1, 0); });   // each cluster takes 2 cells
-});
 const resetView = () => { yaw = 0; yawVel = SPIN; pitch = PITCH; scale = SCALE; };
 
 
@@ -211,38 +202,78 @@ const smoother = x => { x = clamp(x,0,1); return x*x*x*(x*(x*6-15)+10); };
 const span = (a,b) => clamp((t-a)/(b-a),0,1);
 const R_ = (a,b) => a + (b-a)*Math.random();
 const pick = a => a[Math.floor(Math.random()*a.length)];
-const STAR_GOLD = [1,.8,.32], STAR_SILVER = [.9,.92,1];
-let starYaw = 0;
+const STAR_GOLD = [1,.86,.18];
+let starYaw = 0, starDrag = 0, landYaw = null;
 
-/* ---------- big ASCII lettering ("2026", "CONGRATULATIONS") sampled from a font ---------- */
-function textMask(text, family, maxCols, maxRows, stretch){
-  const cv = document.createElement("canvas"), c = cv.getContext("2d", {willReadFrequently:true});
-  c.font = `900 100px ${family}`;
-  const m = c.measureText(text), asc = m.actualBoundingBoxAscent || 72, desc = m.actualBoundingBoxDescent || 2, h100 = asc+desc;
-  let f = maxCols*CW*.96/m.width*100;
-  const sy = clamp(maxRows*CH*.9/(h100*f/100), 1, stretch);          // tall, condensed letters read better in a cell grid
-  if(h100*f/100*sy > maxRows*CH*.9) f = maxRows*CH*.9/(h100/100*sy);
-  const tw = m.width*f/100, th = h100*f/100*sy;
-  const cols = Math.max(1, Math.ceil(tw/CW)+2), rows = Math.max(1, Math.ceil(th/CH)+1);
-  cv.width = cols*CW; cv.height = rows*CH;
-  c.font = `900 ${f.toFixed(2)}px ${family}`; c.fillStyle = "#fff"; c.textBaseline = "alphabetic";
-  c.setTransform(1,0,0,sy,(cv.width-tw)/2,(cv.height-th)/2 + asc*f/100*sy);
-  c.fillText(text, 0, 0);
-  const d = c.getImageData(0,0,cv.width,cv.height).data, cov = new Float32Array(cols*rows), lit = new Float32Array(cols*rows);
-  for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){
-    let s = 0, n = 0;
-    for(let y=r*CH; y<(r+1)*CH; y+=2) for(let x=q*CW; x<(q+1)*CW; x+=2){ s += d[(y*cv.width+x)*4+3]; n++; }
-    cov[r*cols+q] = s/(n*255);
+/* ---------- pixel lettering: every letter is built from little 3D blocks ---------- */
+const FONT5 = {
+  A:[".###.","#...#","#...#","#####","#...#","#...#","#...#"], C:[".###.","#...#","#....","#....","#....","#...#",".###."],
+  D:["####.","#...#","#...#","#...#","#...#","#...#","####."], G:[".###.","#...#","#....","#.###","#...#","#...#",".###."],
+  I:[".###.","..#..","..#..","..#..","..#..","..#..",".###."], L:["#....","#....","#....","#....","#....","#....","#####"],
+  N:["#...#","##..#","#.#.#","#..##","#...#","#...#","#...#"], O:[".###.","#...#","#...#","#...#","#...#","#...#",".###."],
+  R:["####.","#...#","#...#","####.","#.#..","#..#.","#...#"], S:[".####","#....","#....",".###.","....#","....#","####."],
+  T:["#####","..#..","..#..","..#..","..#..","..#..","..#.."], U:["#...#","#...#","#...#","#...#","#...#","#...#",".###."],
+  "0":[".###.","#...#","#..##","#.#.#","##..#","#...#",".###."], "2":[".###.","#...#","....#","...#.","..#..",".#...","#####"],
+  "6":["..##.",".#...","#....","####.","#...#","#...#",".###."], "!":["..#..","..#..","..#..","..#..","..#..",".....","..#.."],
+  " ":[".....",".....",".....",".....",".....",".....","....."]
+};
+function bitsFont(text){
+  const w = text.length*6-1, h = 7, bits = new Uint8Array(w*h);
+  [...text].forEach((ch,i) => { const g = FONT5[ch]; if(g) for(let y=0;y<7;y++) for(let x=0;x<5;x++) if(g[y][x]==="#") bits[y*w+i*6+x] = 1; });
+  return {w, h, bits, cuts:[...text].map((_,i) => i*6).concat(w)};
+}
+function bitsText(text, px, weight){               // Thai (or anything): drawn small, then snapped to whole pixels
+  const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), font = `${weight} ${px}px ${THAI_FONT}`;
+  c.font = font;
+  const w = Math.ceil(c.measureText(text).width)+2, h = Math.ceil(px*1.75);
+  c.canvas.width = w; c.canvas.height = h; c.font = font; c.fillStyle = "#fff"; c.fillText(text, 1, Math.round(px*1.25));
+  const d = c.getImageData(0,0,w,h).data, bits = new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++) bits[i] = d[i*4+3] > 115 ? 1 : 0;
+  const cuts = []; let acc = "";
+  for(const g of graphemes(text)){ cuts.push(Math.round(c.measureText(acc).width)+1); acc += g; }
+  cuts.push(w);
+  return {w, h, bits, cuts};
+}
+const rgb = (c, k=1, add=0) => `rgb(${Math.round(clamp(c[0]*k+add,0,1)*255)},${Math.round(clamp(c[1]*k+add,0,1)*255)},${Math.round(clamp(c[2]*k+add,0,1)*255)})`;
+function pixelArt(m, B, colorAt, depth){
+  const cv = document.createElement("canvas"); cv.width = m.w*B + depth + 1; cv.height = m.h*B + depth + 1;
+  const c = cv.getContext("2d"), on = (x,y) => x>=0 && y>=0 && x<m.w && y<m.h && m.bits[y*m.w+x];
+  if(depth > 0){                                      // solid extrusion falling away to the lower right, darker as it goes back
+    const sil = document.createElement("canvas"); sil.width = m.w*B; sil.height = m.h*B; const s = sil.getContext("2d");
+    for(let y=0;y<m.h;y++) for(let x=0;x<m.w;x++) if(on(x,y)){ s.fillStyle = rgb(colorAt(x,y), .42); s.fillRect(x*B,y*B,B,B); }
+    for(let k=depth;k>=1;k--){ c.globalAlpha = .55 + .45*(1-k/depth); c.drawImage(sil, k, k); }
+    c.globalAlpha = 1;
   }
-  const at = (q,r) => q<0||r<0||q>=cols||r>=rows ? 0 : cov[r*cols+q];
-  for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){          // emboss: light from the upper left
-    const dx = (at(q+1,r)-at(q-1,r))/2, dy = (at(q,r-1)-at(q,r+1))/2;
-    lit[r*cols+q] = clamp(.55 + (dx*L[0] + dy*L[1])*-1.6, .15, 1);
+  const e = Math.max(1, Math.round(B*.22));
+  for(let y=0;y<m.h;y++) for(let x=0;x<m.w;x++){
+    if(!on(x,y)) continue;
+    const col = colorAt(x,y), X = x*B, Y = y*B;
+    c.fillStyle = rgb(col); c.fillRect(X,Y,B,B);
+    if(B >= 3){ c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(X, Y+B-1, B, 1); c.fillRect(X+B-1, Y, 1, B); }   // tile seams
+    if(!on(x,y-1)){ c.fillStyle = rgb(col,.7,.38); c.fillRect(X,Y,B,e); }                                   // bevel: lit top/left,
+    if(!on(x-1,y)){ c.fillStyle = rgb(col,.85,.2); c.fillRect(X,Y,e,B); }                                     // shaded bottom/right
+    if(!on(x,y+1)){ c.fillStyle = rgb(col,.58); c.fillRect(X,Y+B-e,B,e); }
+    if(!on(x+1,y)){ c.fillStyle = rgb(col,.7); c.fillRect(X+B-e,Y,e,B); }
   }
-  return {cols, rows, cov, lit};
+  cv.B = B; cv.cuts = m.cuts;
+  return cv;
+}
+function drawArt(art, x, y, alpha, shine, clipW, clipX=0){   // shine: position of a light band sweeping across (0..1.4)
+  if(!art || alpha <= 0) return;
+  const x0 = Math.max(0, Math.floor(clipX)), x1 = clipW == null ? art.width : Math.min(art.width, Math.ceil(clipX + clipW));
+  if(x1 <= x0) return;
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(art, x0, 0, x1-x0, art.height, x+x0, y, x1-x0, art.height);
+  if(shine != null){
+    const bw = Math.max(8, art.width*.09), sx = Math.round(shine*(art.width+bw*2) - bw*2), a0 = Math.max(x0, sx), a1 = Math.min(x1, sx+bw);
+    if(a1 > a0){ ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.min(1,alpha)*.5;
+      ctx.drawImage(art, a0, 0, a1-a0, art.height, x+a0, y, a1-a0, art.height); ctx.globalCompositeOperation = "source-over"; }
+  }
+  ctx.globalAlpha = 1;
 }
 
-/* ---------- the Thai message ---------- */
+/* ---------- the Thai texts ---------- */
+const TREE_MSG = "สุขสันต์เดือนธันวา";
 const WISH = ["ขอแสดงความยินดี|กับพี่ๆ |นายทหารใหม่|ทุกท่านครับ",
               "ขอให้พี่ทุกท่าน |จบลงไปลงหน่วย|ได้อย่างราบรื่น",
               "ประสบผลสำเร็จ|ในหน้าที่การงานครับ",
@@ -251,74 +282,167 @@ const SIGN = "- จากน้องพี่ 63";
 const THAI_FONT = "'Noto Sans Thai', 'Sarabun', 'Leelawadee UI', Thonburi, Tahoma, sans-serif";
 const SEG = (typeof Intl !== "undefined" && Intl.Segmenter) ? new Intl.Segmenter("th", {granularity:"grapheme"}) : null;
 const graphemes = s => SEG ? Array.from(SEG.segment(s), x => x.segment) : (s.match(/.[ัำ-ฺ็-๎]*/gu) || []);
-let MSG = null;
-function layoutMessage(dpr, vw){
-  const top = FG.msgTop*cellH, bottom = (UR-1)*cellH, cx = canvas.width/2, maxW = Math.min(canvas.width*.9, 900*dpr);
-  let fp = clamp(vw*.045, 15, 28)*dpr, lines = [];
-  for(let tries=0; tries<14; tries++){
-    ctx.font = `600 ${fp}px ${THAI_FONT}`; lines = [];
+const PX = {};
+let WISHL = null;
+function layoutWish(dpr){
+  const top = FG.msgTop*cellH, bottom = (UR-1)*cellH, cx = canvas.width/2, maxW = Math.min(canvas.width*.92, 1000*dpr);
+  const mc = document.createElement("canvas").getContext("2d");
+  let B = Math.max(2, Math.round(1.8*dpr)), px = 14, lines = [], lineH = 0, total = 0;
+  for(let tries=0; tries<24; tries++){
+    mc.font = `700 ${px}px ${THAI_FONT}`; lines = [];
+    const lim = maxW/B - 4;
     for(const s of WISH){
       let cur = "";
-      for(const tok of s.split("|")){
-        if(cur && ctx.measureText((cur+tok).trim()).width > maxW){ lines.push(cur.trim()); cur = tok; } else cur += tok;
-      }
+      for(const tok of s.split("|")){ if(cur && mc.measureText((cur+tok).trim()).width > lim){ lines.push(cur.trim()); cur = tok; } else cur += tok; }
       lines.push(cur.trim());
     }
-    if((lines.length+1.5)*fp*1.8 <= bottom-top || fp < 11*dpr) break;
-    fp *= .92;
+    lineH = Math.ceil(px*1.75)*B; total = (lines.length + 1.5)*lineH;
+    if(total <= bottom-top) break;
+    if(B > 2) B--; else if(px > 11) px--; else break;
   }
-  const lh = fp*1.8, fontA = `600 ${fp}px ${THAI_FONT}`, fontS = `700 ${fp*.95}px ${THAI_FONT}`, blockH = (lines.length+1.5)*lh;
-  ctx.font = fontA;
-  const ws = lines.map(s => ctx.measureText(s).width);
-  ctx.font = fontS; const wS = ctx.measureText(SIGN).width;
-  const blockW = Math.max(wS, ...ws), y0 = top + Math.max(0, (bottom-top-blockH)*.3);
-  let start = 0;
-  MSG = {fp, lines:[], panel:{x:cx-blockW/2-fp*.9, y:y0-fp*.45, w:blockW+fp*1.8, h:blockH+fp*.2}};
-  lines.forEach((s,i) => { const g = graphemes(s);
-    MSG.lines.push({g, w:ws[i], x:cx-ws[i]/2, y:y0+lh*(i+.75), start, font:fontA, sign:false}); start += g.length + 6; });
-  MSG.lines.push({g:graphemes(SIGN), w:wS, x:cx+blockW/2-wS, y:y0+lh*(lines.length+.5+.75), start:start+8, font:fontS, sign:true});
+  const depth = Math.max(1, Math.round(B*.6)), y0 = top + Math.max(0, (bottom-top-total)*.3);
+  const cream = (x,y,h) => { const u = y/h; return [1, .97-.1*u, .86-.25*u]; };
+  WISHL = {lines:[], B};
+  let start = 0, blockW = 0;
+  lines.forEach((s,i) => {
+    const m = bitsText(s, px, 700), art = pixelArt(m, B, (x,y) => cream(x,y,m.h), depth), count = m.cuts.length-1;
+    blockW = Math.max(blockW, art.width);
+    WISHL.lines.push({art, count, start, i, x:Math.round(cx - art.width/2), y:Math.round(y0 + i*lineH)});
+    start += count + 6;
+  });
+  const ms = bitsText(SIGN, px, 800), sart = pixelArt(ms, B, (x,y) => { const u = y/ms.h; return [1, .86-.3*u, .3-.2*u]; }, depth);
+  blockW = Math.max(blockW, sart.width);
+  WISHL.lines.push({art:sart, count:ms.cuts.length-1, start:start+8, i:lines.length, x:Math.round(cx + blockW/2 - sart.width), y:Math.round(y0 + (lines.length+.4)*lineH)});
+  const pad = lineH*.55;
+  WISHL.panel = {x:cx - blockW/2 - pad, y:y0 - pad*.6, w:blockW + pad*2, h:total + pad*.5, r:lineH*.35};
 }
 
-/* ---------- finale geometry (all in cells / unit px, worked out in layout) ---------- */
-let UR = 60, MASK26 = null, MASKCG = null;
+/* ---------- finale geometry (cells / unit px, worked out in layout) ---------- */
+let UR = 60, DPR = 1;
 const FG = {};
 function layoutFinale(dpr, vw){
+  DPR = dpr;
   const uw = COLS*CW, uh = UR*CH;
   FG.mid = UR*.47;
   FG.Rbig = Math.min(uw, uh)*.36;
-  FG.BW = Math.min(uw*.88, uh*1.05); FG.BH = FG.BW/3.6;
-  FG.by0 = UR*.6;
-  FG.by1 = 1.2 + FG.BH*.8/2/CH;
-  MASK26 = textMask("2026", "'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif", Math.min(COLS-2, 78), 18, 1.5);
-  MASKCG = textMask("CONGRATULATIONS", "Impact, Haettenschweiler, 'Arial Narrow', 'Helvetica Neue', 'Roboto Condensed', Arial, sans-serif",
-                    2*Math.floor(Math.min(COLS*.94, FG.BW*1.3/CW)), 2*clamp(Math.round(UR*.13), 5, 14), 2.4);   // drawn with half-size letters
-  const cgr = MASKCG.rows/2;
-  FG.cg0 = Math.max(cgr/2+1, (FG.by0 - FG.BH/2/CH)*.5);
-  FG.cg1 = FG.by1 + FG.BH*.8/2/CH + 1 + cgr/2;
-  FG.msgTop = FG.cg1 + cgr/2 + 1;
-  layoutMessage(dpr, vw);
+  const ext = Math.min(uw*.85, uh*.5);              // the board sits at 45 degrees, so it needs about the same width and height
+  FG.BH = ext/.72/4.6; FG.BW = FG.BH*3.6; FG.T = FG.BH*.14; FG.ext = ext;
+  FG.s1 = Math.min(.9, uh*.36/ext);
+  FG.by0 = UR*.56; FG.by1 = 1 + ext*FG.s1/2/CH;
+  // pixel lettering
+  const m26 = bitsFont("2026"), B26 = Math.max(2, Math.floor(Math.min(COLS*cellW*.86/m26.w, 16*D*cellH/7)));
+  PX.y2026 = pixelArt(m26, B26, (x,y) => { const u = y/6; return [1, .82-.45*u, .3-.12*u]; }, Math.round(B26*.5));
+  const mt = bitsText(TREE_MSG, 14, 800), Bt = Math.max(2, Math.min(Math.round(3*dpr), Math.floor(COLS*cellW*.62/mt.w)));
+  const tint = [[1,.28,.25],[1,.8,.28],[.35,.9,.42]];
+  PX.tree = pixelArt(mt, Bt, (x,y) => { let g = 0; while(g < mt.cuts.length-2 && mt.cuts[g+1] <= x) g++;
+    const c = tint[g%3], k = 1.08 - .3*y/mt.h; return [c[0]*k, c[1]*k, c[2]*k]; }, Math.max(1, Math.round(Bt*.7)));
+  const mc = bitsFont("CONGRATULATIONS"), Bc = Math.max(2, Math.floor(Math.min(canvas.width*.92/mc.w, UR*cellH*.1/7)));
+  PX.cg = pixelArt(mc, Bc, (x,y) => { const u = y/6, l = Math.floor(x/6); return [1, .92-.32*u - (l%2)*.06, .45-.35*u]; }, Math.round(Bc*.9));
+  const Bs = Math.max(2, Math.round(1.6*dpr));
+  PX.shark = sharkArt(Bs, false); PX.sharkBlink = sharkArt(Bs, true);
+  const md = bitsFont("DOO DOO DOO!");
+  PX.doo = pixelArt(md, Math.max(2, Math.round(1.1*dpr)), (x,y) => [.55+.03*y, .9, 1], 1);
+  const cgRows = PX.cg.height/cellH;
+  FG.cg0 = Math.max(cgRows/2+1, (FG.by0 - ext/2/CH)*.5);
+  FG.cg1 = FG.by1 + ext*FG.s1/2/CH + .8 + cgRows/2;
+  FG.msgTop = FG.cg1 + cgRows/2 + 1;
+  layoutWish(dpr);
+}
+
+/* ---------- easter egg: a baby shark in the corner (tap it) ---------- */
+const SHARK = [
+  "..........kk..........",
+  ".........kYYk.........",
+  "........kYYYk.........",
+  "......kkYYYYkk.....kk.",
+  "....kkYYYYYYYYkk..kYk.",
+  "..kkYYYYYYYYYYYYkkYYk.",
+  ".kYYhkYYYYYYYYYYYYYYk.",
+  "kYYYkkYYYYYYYYYYYYYk..",
+  "kYpYYYYYYYYYYYYYYYYYk.",
+  "kWWWWWWWYYYYYYYYkkYYk.",
+  ".kWmmWWWWWWWYYkk..kYk.",
+  "..kkWWWWWWWWkkYk...kk.",
+  "....kkkkkkkk.kk.......",
+];
+const SHARK_PAL = {k:[.12,.14,.3], Y:[1,.8,.2], W:[1,.96,.84], h:[1,1,1], p:[1,.5,.62], m:[.6,.16,.28]};
+function sharkArt(B, blink){
+  const rows = SHARK.map(r => r.padEnd(22, "."));
+  if(blink) rows[6] = rows[6].replace("hk", "YY");
+  const w = 22, h = rows.length, bits = new Uint8Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(rows[y][x] !== ".") bits[y*w+x] = 1;
+  return pixelArt({w, h, bits, cuts:[0,w]}, B, (x,y) => SHARK_PAL[rows[y][x]], Math.max(1, Math.round(B*.6)));
+}
+let rt = 0, sharkPoke = -9, nextBubble = 2;
+const bubbles = [], SHK = {x:0, y:0, w:0, h:0};
+function pokeShark(){
+  sharkPoke = rt;
+  for(let i=0;i<9;i++) bubbles.push({x:SHK.x + SHK.w*R_(0,.4), y:SHK.y + SHK.h*.5, vy:-R_(30,80)*DPR, vx:R_(-25,10)*DPR, r:Math.round(R_(1,3)), life:R_(1.2,2.2)});
+  const a = ensureAC(); if(!a) return;
+  const now = a.currentTime;
+  [0, .16, .32].forEach((d,k) => {                    // three little bloops
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(420+k*90, now+d); o.frequency.exponentialRampToValueAtTime(900+k*140, now+d+.09);
+    g.gain.setValueAtTime(0, now+d); g.gain.linearRampToValueAtTime(.18, now+d+.01); g.gain.exponentialRampToValueAtTime(.001, now+d+.14);
+    o.connect(g); g.connect(master); o.start(now+d); o.stop(now+d+.16);
+  });
+}
+function drawShark(){
+  const A = PX.shark; if(!A) return;
+  const u = (rt - sharkPoke)/1.2, hop = u >= 0 && u < 1 ? Math.sin(Math.PI*u) : 0;
+  const x = Math.round(canvas.width - A.width - 14*DPR), y0 = Math.round(UR*cellH - A.height - 8*DPR);
+  const y = Math.round(y0 + Math.sin(rt*2.2)*A.B - hop*A.height*1.6);
+  SHK.x = x; SHK.y = y; SHK.w = A.width; SHK.h = A.height;
+  const art = (rt % 3.7) < .14 ? PX.sharkBlink : A, flip = u > .25 && u < .75;
+  ctx.save();
+  if(flip){ ctx.translate(x + A.width, y); ctx.scale(-1, 1); ctx.drawImage(art, 0, 0); } else ctx.drawImage(art, x, y);
+  ctx.restore();
+  if(u >= 0 && u < 1.6) drawArt(PX.doo, Math.round(Math.min(canvas.width - PX.doo.width - 4*DPR, x + A.width/2 - PX.doo.width/2)), Math.round(y - PX.doo.height - 6*DPR), Math.min(1, (1.6-u)*2), null);
+  const b = Math.max(1, Math.round(A.B*.8));
+  for(const p of bubbles){                            // pixel bubbles
+    const a = clamp(p.life, 0, 1), r = p.r*b, X = Math.round(p.x), Y = Math.round(p.y);
+    ctx.fillStyle = `rgba(160,215,255,${(.75*a).toFixed(3)})`;
+    ctx.fillRect(X-r, Y-r-b, 2*r, b); ctx.fillRect(X-r, Y+r, 2*r, b); ctx.fillRect(X-r-b, Y-r, b, 2*r); ctx.fillRect(X+r, Y-r, b, 2*r);
+    ctx.fillStyle = `rgba(255,255,255,${(.9*a).toFixed(3)})`; ctx.fillRect(X-r+b, Y-r+b, b, b);
+  }
+}
+function stepShark(dt){
+  rt += dt;
+  if(rt > nextBubble){ nextBubble = rt + R_(1.8, 4); bubbles.push({x:SHK.x + SHK.w*.05, y:SHK.y + SHK.h*.6, vy:-R_(18,35)*DPR, vx:R_(-6,6)*DPR, r:1, life:R_(1.5,2.5)}); }
+  for(let i=bubbles.length-1;i>=0;i--){ const p = bubbles[i]; p.life -= dt; p.x += (p.vx + Math.sin(rt*4+i)*8*DPR)*dt; p.y += p.vy*dt;
+    if(p.life <= 0) bubbles.splice(i,1); }
 }
 
 /* ---------- camera, star and board poses over time ---------- */
+const worldFade = () => 1 - smooth(span(T_ZOOM+.2, T_ZOOM+3.6));
 function cam(){
   let sc = scale; const cp = Math.cos(pitch), sp = Math.sin(pitch);
-  let baseRow = TOP+50 - Math.cos(PITCH)*SCALE/CH + cp*sc/CH;
+  let baseRow = TOP+50*D - Math.cos(PITCH)*SCALE/CH + cp*sc/CH;
   const Z = smoother(span(T_ZOOM, T_SPIN));
   if(Z > 0){                                 // zoom into the star and bring it to the middle of the screen
-    const zEnd = Math.max(1, FG.Rbig/(62*sc/SCALE)), sr0 = baseRow - (Y1+.06)*cp*sc/CH;
+    const zEnd = Math.max(1, FG.Rbig/(62*D*sc/SCALE)), sr0 = baseRow - (Y1+.06)*cp*sc/CH;
     sc *= Math.exp(Z*Math.log(zEnd));
     baseRow = sr0 + (FG.mid - sr0)*Z + (Y1+.06)*cp*sc/CH;
   }
   return {sc, cp, sp, baseRow, sr: baseRow - (Y1+.06)*cp*sc/CH};
 }
+// the shoulder board lies at 45 degrees (button end up-left, like on the shoulder), tipped back a little
+const BRc = Math.cos(-Math.PI/4), BRs = Math.sin(-Math.PI/4), BYc = Math.cos(-.28), BYs = Math.sin(-.28), BTc = Math.cos(.45), BTs = Math.sin(.45);
+const bRot = (x,y,z) => { const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, x2 = x1*BYc + z*BYs, z2 = -x1*BYs + z*BYc;
+  return [x2, y1*BTc - z2*BTs, y1*BTs + z2*BTc]; };
+const bInv = (x,y,z) => { const y2 = y*BTc + z*BTs, z2 = -y*BTs + z*BTc, x1 = x*BYc - z2*BYs, z1 = x*BYs + z2*BYc;
+  return [x1*BRc + y2*BRs, -x1*BRs + y2*BRc, z1]; };
 function boardPose(){
   const u = smoother(span(T_TEXT, T_TEXT+T_SLIDE));
-  return {x:CX, y:FG.by0 + (FG.by1-FG.by0)*u, s:1-.2*u, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
+  return {x:CX, y:FG.by0 + (FG.by1-FG.by0)*u, s:1 + (FG.s1-1)*u, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
 }
-function slotOf(B){ const W = FG.BW*B.s, H = FG.BH*B.s; return {x:B.x + (W/2 - H*.62)/CW, y:B.y, R:H*.33}; }
+function slotOf(B){
+  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.62, 0, FG.T*B.s/2);
+  return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.5};
+}
 function starPose(C){
   if(t < T_STAR) return null;
-  if(t < T_SPIN){ const grow = Math.min(1,(t-T_STAR)/.6); return {x:CX, y:C.sr, R:62*grow*C.sc/SCALE}; }
+  if(t < T_SPIN){ const grow = Math.min(1,(t-T_STAR)/.6); return {x:CX, y:C.sr, R:62*D*grow*C.sc/SCALE}; }
   if(t < T_RISE) return {x:CX, y:FG.mid, R:FG.Rbig*(1+.025*Math.sin((t-T_SPIN)*2.2))};
   const S = slotOf(boardPose()), R1 = S.R*1.35, sky = -R1/CH - 3;
   if(t < T_DROP){ const u = span(T_RISE, T_DROP);            // shrink and shoot up into the sky
@@ -326,15 +450,16 @@ function starPose(C){
   if(t < T_LAND){ const u = span(T_DROP, T_LAND);            // ...and fall back down onto the board
     return {x:CX + (S.x-CX)*smooth(u), y:sky + (S.y-sky)*u*u, R:R1 + (S.R-R1)*smooth(u)}; }
   const tau = t-T_LAND;
-  return {x:S.x, y:S.y - 1.4*Math.exp(-tau*5)*Math.abs(Math.sin(tau*11)), R:S.R};
+  return {x:S.x, y:S.y - 1.4*D*Math.exp(-tau*5)*Math.abs(Math.sin(tau*11)), R:S.R, cut:true};
 }
 
-/* ---------- the star: a faceted five-pointed star, ray-traced into the grid ---------- */
+/* ---------- the star: a deep, faceted five-pointed star, ray-traced into the grid ---------- */
 const STAR_TRIS = (() => {
   const v = k => { const a = k*Math.PI/5, r = k%2 ? .42 : 1; return [Math.sin(a)*r, Math.cos(a)*r, 0]; }, out = [];
-  for(let k=0;k<10;k++){ const a = v(k), b = v(k+1); out.push([[0,0,.24],a,b], [[0,0,-.24],b,a]); }
+  for(let k=0;k<10;k++){ const a = v(k), b = v(k+1); out.push([[0,0,.34],a,b], [[0,0,-.34],b,a]); }
   return out;
 })();
+let starMask = new Uint8Array(1);
 function drawStar(P, yawS, tilt, col, bright){
   if(!P || P.R < 2) return;
   const cy = Math.cos(yawS), sy = Math.sin(yawS), ct = Math.cos(tilt), st = Math.sin(tilt);
@@ -346,75 +471,107 @@ function drawStar(P, yawS, tilt, col, bright){
     let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l = Math.hypot(nx,ny,nz) || 1; nx/=l; ny/=l; nz/=l;
     if(nx*(a[0]+b[0]+c[0]) + ny*(a[1]+b[1]+c[1]) + nz*(a[2]+b[2]+c[2]) < 0){ nx=-nx; ny=-ny; nz=-nz; }
     const den = ux*vy - vx*uy; if(nz <= 0 || Math.abs(den) < 1e-6) continue;
-    const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2], 0), spec = Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2], 0), 16);
-    const bb = clamp(.16 + .62*lam + 1.05*spec, 0, 1), k = (.35+.8*bb)*bright, hl = spec*.55*bright;
-    T.push({a, ux, uy, vx, vy, den, za:a[2], dzb:b[2]-a[2], dzc:c[2]-a[2],
-      x0:Math.min(a[0],b[0],c[0]), x1:Math.max(a[0],b[0],c[0]), y0:Math.min(a[1],b[1],c[1]), y1:Math.max(a[1],b[1],c[1]),
-      code:RAMP.charCodeAt(clamp(Math.floor(bb*(RAMP.length-1)), 3, RAMP.length-1)),
-      r:Math.min(1,col[0]*k+hl), g:Math.min(1,col[1]*k+hl), b:Math.min(1,col[2]*k+hl)});
+    const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2], 0), spec = Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2], 0), 14);
+    T.push({a, ux, uy, vx, vy, den, za:a[2], dzb:b[2]-a[2], dzc:c[2]-a[2], bb:.12 + .62*lam, spec,
+      x0:Math.min(a[0],b[0],c[0]), x1:Math.max(a[0],b[0],c[0]), y0:Math.min(a[1],b[1],c[1]), y1:Math.max(a[1],b[1],c[1])});
   }
   const q0 = Math.max(0, Math.floor(P.x - P.R/CW - 1)), q1 = Math.min(COLS-1, Math.ceil(P.x + P.R/CW + 1));
   const r0 = Math.max(0, Math.floor(P.y - P.R/CH - 1)), r1 = Math.min(ROWS-1, Math.ceil(P.y + P.R/CH + 1));
+  const hits = [];
   for(let r=r0; r<=r1; r++) for(let q=q0; q<=q1; q++){
     const X = (q+.5-P.x)*CW/P.R, Y = (P.y-(r+.5))*CH/P.R;
-    let best = null, bz = -9;
+    let best = null, bz = -9, bs = 0, bu = 0;
     for(const f of T){
       if(X < f.x0-.01 || X > f.x1+.01 || Y < f.y0-.01 || Y > f.y1+.01) continue;
       const px = X-f.a[0], py = Y-f.a[1], s = (px*f.vy - f.vx*py)/f.den, u = (f.ux*py - f.uy*px)/f.den;
       if(s < -.01 || u < -.01 || s+u > 1.01) continue;
-      const z = f.za + s*f.dzb + u*f.dzc; if(z > bz){ bz = z; best = f; }
+      const z = f.za + s*f.dzb + u*f.dzc; if(z > bz){ bz = z; best = f; bs = s; bu = u; }
     }
-    if(best) setCell(r*COLS+q, best.code, best.r, best.g, best.b);
+    if(!best) continue;
+    // brighter along the raised centre ridge, a hot glint near the middle: reads as a sculpted, metal star
+    const w0 = clamp(1-bs-bu, 0, 1), small = P.R/CW < 14 ? .22 : 0, v = clamp(best.bb*(.78+.4*w0) + best.spec*(.7+.6*w0) + small, 0, 1);
+    const k = (.32+.85*v)*bright, hl = best.spec*(.35+.5*w0)*bright, i = r*COLS+q;
+    setCell(i, RAMP.charCodeAt(clamp(Math.floor(v*(RAMP.length-1)), 3, RAMP.length-1)),
+      Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl*.9), Math.min(1,col[2]*k+hl*.5));
+    starMask[i] = 1; hits.push(i);
+    if(v > .72) owner[i] = 1;
   }
+  if(P.R/CW > 14) for(const i of hits){                // darker rim where the star meets the sky: gives it an edge and volume
+    const q = i%COLS;
+    if((q>0 && !starMask[i-1]) || (q<COLS-1 && !starMask[i+1]) || (i>=COLS && !starMask[i-COLS]) || (i+COLS<starMask.length && !starMask[i+COLS])){
+      colr[i*3] *= .62; colr[i*3+1] *= .5; colr[i*3+2] *= .4;
+    }
+  }
+  if(P.cut){                                          // on the board: a thin dark gap around the star so it stands out
+    for(const i of hits){ const q = i%COLS;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ if(!dx && !dy) continue; const qq = q+dx, j = i + dy*COLS + dx;
+        if(qq<0||qq>=COLS||j<0||j>=starMask.length||starMask[j]) continue; chars[j] = 0; } }
+  }
+  for(const i of hits) starMask[i] = 0;
 }
 function drawRays(P, inten){
   if(!P || inten <= 0) return;
   const zR = P.R/62;
   for(let ray=0;ray<8;ray++){
     const a = ray*TAU/8 + t*.4, ln = (ray%2?70:110)*zR*(.85+.15*Math.sin(t*3+ray));
-    for(let st=P.R*.9; st<ln; st+=Math.max(6, ln/70)){
+    for(let st=P.R*.9; st<ln; st+=Math.max(5, ln/90)){
       const x = Math.floor(P.x+Math.sin(a)*st/CW), y = Math.floor(P.y-Math.cos(a)*st/CH);
       if(x<0||x>=COLS||y<0||y>=ROWS) continue;
       const f = .75*inten*(1-st/ln), i = y*COLS+x;
-      if(!chars[i] || Math.max(colr[i*3],colr[i*3+1],colr[i*3+2]) < f) setCell(i, st>ln*.6?46:58, f,.85*f,.45*f);
+      if(!chars[i] || Math.max(colr[i*3],colr[i*3+1],colr[i*3+2]) < f) setCell(i, st>ln*.6?46:58, f,.88*f,.3*f);
     }
   }
 }
 function drawStarAll(C){
   const P = starPose(C); if(!P) return;
-  const Z = smooth(span(T_ZOOM+1, T_SPIN)), col = STAR_GOLD.map((v,k) => v + (STAR_SILVER[k]-v)*Z);
   drawRays(P, t < T_RISE ? 1 : .3 + .4*Math.exp(-Math.max(0,t-T_LAND)*2));
-  drawStar(P, starYaw, .16 + .06*Math.sin(t*.8), col, .88 + .14*Math.sin(t*4));
+  drawStar(P, starYaw, .16 + .06*Math.sin(t*.8), STAR_GOLD, .9 + .12*Math.sin(t*4));
 }
 
-/* ---------- Royal Thai Army shoulder board: black board, gold piping, gold button ---------- */
+/* ---------- Royal Thai Army shoulder board: a black slab with gold piping and a gold button, ray-traced in 3D ---------- */
 function drawBoard(B){
   if(B.a <= 0) return;
-  const W = FG.BW*B.s, H = FG.BH*B.s, hw = W/2, hh = H/2, xL = -hw+hh, rc = H*.16, bw = H*.14;
+  const W = FG.BW*B.s, H = FG.BH*B.s, T = FG.T*B.s, hw = W/2, hh = H/2, xL = -hw+hh, rc = H*.16, bw = H*.15, a = B.a;
+  const btnX = -hw + hh*.98, btnR = H*.2;
   const sdf = (x,y) => { if(x < xL) return Math.hypot(x-xL, y) - hh;
     const dx = x-(hw-rc), dy = Math.abs(y)-(hh-rc); return dx>0 && dy>0 ? Math.hypot(dx,dy)-rc : Math.max(x-hw, Math.abs(y)-hh); };
-  const sweep = (((t-T_RISE)*.3)%1.6 - .3)*W - hw, btnX = -hw + hh*.98, btnR = H*.2, a = B.a;
-  const q0 = Math.max(0, Math.floor(B.x-hw/CW-1)), q1 = Math.min(COLS-1, Math.ceil(B.x+hw/CW+1));
-  const r0 = Math.max(0, Math.floor(B.y-hh/CH-1)), r1 = Math.min(ROWS-1, Math.ceil(B.y+hh/CH+1));
+  const grad = (x,y) => { const e = 1.5, gx = sdf(x+e,y)-sdf(x-e,y), gy = sdf(x,y+e)-sdf(x,y-e), l = Math.hypot(gx,gy) || 1; return [gx/l, gy/l]; };
+  const sweep = (((t-T_RISE)*.3)%1.6 - .3)*W - hw;
+  let X0 = 1e9, X1 = -1e9, Y0_ = 1e9, Y1_ = -1e9;      // screen bounds of the slab
+  for(const sx of [-hw,hw]) for(const sy of [-hh,hh]) for(const sz of [-T/2,T/2]){ const v = bRot(sx,sy,sz);
+    X0 = Math.min(X0,v[0]); X1 = Math.max(X1,v[0]); Y0_ = Math.min(Y0_,v[1]); Y1_ = Math.max(Y1_,v[1]); }
+  const q0 = Math.max(0, Math.floor(B.x + X0/CW - 1)), q1 = Math.min(COLS-1, Math.ceil(B.x + X1/CW + 1));
+  const r0 = Math.max(0, Math.floor(B.y - Y1_/CH - 1)), r1 = Math.min(ROWS-1, Math.ceil(B.y - Y0_/CH + 1));
+  const dir = bInv(0,0,-1);
+  const shade = (n, col, gloss, extra, i) => {          // n: local normal -> lit in view space
+    const v = bRot(n[0],n[1],n[2]), l = Math.hypot(v[0],v[1],v[2]) || 1, nx = v[0]/l, ny = v[1]/l, nz = v[2]/l;
+    const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2],0), spec = gloss ? Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2],0),18) : 0;
+    const b = clamp(.24+.6*lam+.85*spec+extra,0,1), k = (.3+.8*b)*a, hl = (spec*.5+extra*.6)*a;
+    setCell(i, RAMP.charCodeAt(clamp(Math.floor(b*16),2,16)), Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl), Math.min(1,col[2]*k+hl*.7));
+    if(spec > .5) owner[i] = 1;
+  };
   for(let r=r0; r<=r1; r++) for(let q=q0; q<=q1; q++){
-    const x = (q+.5-B.x)*CW, y = (B.y-(r+.5))*CH, d = sdf(x,y); if(d > 0) continue;
-    const i = r*COLS+q, bd = Math.hypot(x-btnX, y);
-    if(bd < btnR){                                   // domed gold button
-      const nx = (x-btnX)/btnR, ny = y/btnR, nz = Math.sqrt(Math.max(0,1-nx*nx-ny*ny));
-      const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2],0), spec = Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2],0),20);
-      const b = clamp(.2+.65*lam+.9*spec,0,1), k = (.35+.8*b)*a;
-      setCell(i, RAMP.charCodeAt(clamp(Math.floor(b*16),3,16)), Math.min(1,GOLD[0]*k+spec*.5*a), Math.min(1,GOLD[1]*k+spec*.5*a), Math.min(1,GOLD[2]*k+spec*.4*a));
-    } else if(d > -bw){                              // gold piping, lit like a rounded cord
-      const e = 1.5; let gx = (sdf(x+e,y)-sdf(x-e,y)), gy = (sdf(x,y+e)-sdf(x,y-e)); const gl = Math.hypot(gx,gy)||1; gx/=gl; gy/=gl;
-      const s = 1 - 2*(-d/bw), nz = Math.sqrt(Math.max(0,1-s*s)), nx = gx*s, ny = gy*s;
-      const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2],0), spec = Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2],0),20);
-      const sheen = Math.exp(-Math.pow((x-sweep)/(H*.45),2))*.6;
-      const b = clamp(.2+.6*lam+.8*spec+sheen,0,1), k = (.35+.75*b)*a, hl = (spec*.5+sheen*.5)*a;
-      setCell(i, RAMP.charCodeAt(clamp(Math.floor(b*16),3,16)), Math.min(1,GOLD[0]*k+hl), Math.min(1,GOLD[1]*k+hl), Math.min(1,GOLD[2]*k+hl*.8));
-    } else {                                         // black twill
-      const w = ((q + r*2) % 3 === 0), sheen = Math.exp(-Math.pow((x-sweep)/(H*1.2),2))*.12;
-      const v = ((w ? .2 : .11) + sheen)*a;
-      setCell(i, w ? 47 : 46, v*.75, v*.8, v*1.05);
+    const o = bInv((q+.5-B.x)*CW, (B.y-(r+.5))*CH, 0), i = r*COLS+q;
+    const s1 = (T/2 - o[2])/dir[2], x = o[0]+s1*dir[0], y = o[1]+s1*dir[1], d = sdf(x,y);
+    if(d > 0){                                        // missed the top face: maybe the edge of the slab
+      const s2 = (-T/2 - o[2])/dir[2];
+      for(let k=1;k<=6;k++){ const s = s1 + (s2-s1)*k/6, xs = o[0]+s*dir[0], ys = o[1]+s*dir[1];
+        if(sdf(xs,ys) <= 0){ const g = grad(xs,ys); shade([g[0],g[1],0], GOLD, true, 0, i); colr[i*3]*=.75; colr[i*3+1]*=.7; colr[i*3+2]*=.6; break; } }
+      continue;
+    }
+    const bd = Math.hypot(x-btnX, y);
+    if(bd < btnR){                                    // domed gold button with an embossed ring
+      const nx = (x-btnX)/btnR, ny = y/btnR, ring = Math.abs(bd/btnR-.62) < .1 ? -.5 : 0;
+      shade([nx*(1+ring), ny*(1+ring), Math.sqrt(Math.max(.05,1-nx*nx-ny*ny))], GOLD, true, 0, i);
+    } else if(d > -bw){                               // gold piping, rounded like a cord, with a twist pattern
+      const g = grad(x,y), s = 1 - 2*(-d/bw), tw = .25*Math.sin((x - y)*.35);
+      const sheen = Math.exp(-Math.pow((x-sweep)/(H*.45),2))*.55;
+      shade([g[0]*s + tw*g[1], g[1]*s - tw*g[0], Math.sqrt(Math.max(0,1-s*s))+.15], GOLD, true, sheen, i);
+    } else {                                          // black wool twill
+      const w = Math.sin((x + y)*.5), sheen = Math.exp(-Math.pow((x-sweep)/(H*1.2),2))*.1;
+      const n = [.12*w, .12*Math.cos((x - y)*.5), 1], v = bRot(n[0],n[1],n[2]);
+      const lam = Math.max((v[0]*L[0]+v[1]*L[1]+v[2]*L[2])/Math.hypot(...v), 0), val = (.13 + .2*lam + sheen)*a;
+      setCell(i, w > .3 ? 47 : w < -.3 ? 92 : 46, val*.8, val*.85, val*1.15);
     }
   }
 }
@@ -422,10 +579,10 @@ function drawBoard(B){
 /* ---------- fireworks and sparkles (positions in unit px, gravity pulls down) ---------- */
 const parts = [], FWCOL = [[1,.35,.3],[1,.8,.3],[.4,.7,1],[.5,1,.55],[1,.5,.95],[1,1,1],[1,.6,.2]];
 let nextRocket = T_CONG, rockets = 0;
-function spark(x,y,vx,vy,life,col,g=55,drag=1.4,kind=0){ if(parts.length < 1800) parts.push({x,y,vx,vy,life,max:life,col,g,drag,kind}); }
+function spark(x,y,vx,vy,life,col,g=55,drag=1.4,kind=0){ vx*=D; vy*=D; g*=D; if(parts.length < 2400) parts.push({x,y,vx,vy,life,max:life,col,g,drag,kind}); }
 function rocket(){
-  const g = 420, x = R_(.1,.9)*COLS*CW, y = UR*CH + 8, ty = R_(.05,.4)*UR*CH;
-  spark(x, y, R_(-12,12), -Math.sqrt(2*g*(y-ty)), 9, [1,.85,.6], g, 0, 1);
+  const g = 420*D, x = R_(.1,.9)*COLS*CW, y = UR*CH + 8, ty = R_(.05,.4)*UR*CH;
+  spark(x, y, R_(-12,12), -Math.sqrt(2*g*(y-ty))/D, 9, [1,.85,.6], g/D, 0, 1);
 }
 function burst(x,y){
   const type = Math.random(), a = pick(FWCOL), b = Math.random()<.4 ? pick(FWCOL) : a;
@@ -494,32 +651,6 @@ const drawSnow = (front, k=1) => { const N = COLS*ROWS; for(const s of snow){ if
   const i = Math.floor(s.y)*COLS + Math.floor(s.x), v = k*s.b*(.75+.25*Math.sin(t*4+s.p*3));
   if(i>=0&&i<N && (!chars[i] || k>=1)) setCell(i, s.c, v*.9, v*.93, v); } };
 
-function draw2026(){
-  if(t < T_2026 || !MASK26) return;
-  const m = MASK26, a = smooth(span(T_2026, T_2026+1.8));
-  const c0 = Math.round(CX - m.cols/2), r0 = Math.round(TOP + 23 - m.rows/2 + (1-a)*6);   // rises up from behind the tree
-  for(let r=0;r<m.rows;r++){ const rr = r0+r; if(rr<0||rr>=ROWS) continue; const u = r/m.rows;
-    for(let q=0;q<m.cols;q++){ const cc = c0+q, j = r*m.cols+q, cv = m.cov[j]; if(cc<0||cc>=COLS||cv<.07) continue;
-      const b = clamp(cv*(.4+.6*m.lit[j]),0,1), k = .55*b*a*(.8+.2*Math.sin(t*2.2-q*.22+r*.3));
-      setCell(rr*COLS+cc, RAMP.charCodeAt(clamp(Math.floor(b*(RAMP.length-1)),2,RAMP.length-1)), k, k*(.78-.45*u), k*(.26-.1*u));
-    } }
-}
-function drawCongrats(){                          // on its own half-size letter grid, behind everything in the main grid
-  if(t < T_CONG || !MASKCG) return;
-  const m = MASKCG, cgY = FG.cg0 + (FG.cg1-FG.cg0)*boardPose().u, a = span(T_CONG, T_CONG+1.3);
-  const c0 = Math.round(CX*2 - m.cols/2), r0 = Math.round(cgY*2 - m.rows/2), sw = cellW/2, sh_ = cellH/2;
-  const sweep = ((t-T_CONG)*56) % (m.cols+80) - 40, CHS = "+*#%@";
-  for(let r=0;r<m.rows;r++){ const u = r/m.rows;
-    for(let q=0;q<m.cols;q++){ const j = r*m.cols+q, cv = m.cov[j]; if(cv < .3) continue;
-      const d = Math.abs(q-m.cols/2)/(m.cols/2), rv = clamp((a*1.35-d)/.35,0,1); if(rv <= 0) continue;
-      const sh = Math.exp(-Math.pow((q-sweep)/9,2)), b = m.lit[j];
-      const k = (.6+.45*b)*rv + sh*.45 + (1-rv)*.8;
-      const R = Math.min(1,k), G = Math.min(1,k*(.86-.2*u)+sh*.2), Bl = Math.min(1,k*(.42-.25*u)+sh*.45);
-      const ri = (R*15+.5)|0, gi = (G*15+.5)|0, bi = (Bl*15+.5)|0;
-      ctx.drawImage(glyph(CHS.charCodeAt(clamp(Math.floor(b*5),0,4)), ri*256+gi*16+bi, ri,gi,bi, 1), Math.round((c0+q)*sw), Math.round((r0+r)*sh_));
-    } }
-}
-
 /* ---------- one frame of the grid ---------- */
 function world(C){
   const N = COLS*ROWS, {sc, cp, sp, baseRow} = C;
@@ -540,12 +671,11 @@ function world(C){
   // shooting star
   const ph = (t%9)/1.1;
   if(ph<1 && t>3){
-    const k=Math.floor(t/9), hx=8+(k*37)%50+40*ph + (CX-50), hy=3+(k*5)%8+12*ph + TOP;
-    for(let j=0;j<14;j++){ const x=Math.floor(hx-j), y=Math.floor(hy-j*.3);
-      if(x>=0&&x<COLS&&y>=0&&y<ROWS){ const f=(1-j/14)*(1-ph*.5); setCell(y*COLS+x, (j===0?"*":j<4?"=":"-").charCodeAt(0), f,.95*f,.8*f); } }
+    const k=Math.floor(t/9), hx=CX + D*(8+(k*37)%50+40*ph-50), hy=TOP + D*(3+(k*5)%8+12*ph), nj=Math.round(14*D);
+    for(let j=0;j<nj;j++){ const x=Math.floor(hx-j), y=Math.floor(hy-j*.3);
+      if(x>=0&&x<COLS&&y>=0&&y<ROWS){ const f=(1-j/nj)*(1-ph*.5); setCell(y*COLS+x, (j===0?"*":j<4?"=":"-").charCodeAt(0), f,.95*f,.8*f); } }
   }
   drawSnow(false);
-  draw2026();
 
   // tree
   depthBuf.fill(-1e9);
@@ -579,24 +709,13 @@ function world(C){
   }
   glowPass();
 }
-function treeMessage(){
-  if(t <= T_MSG) return;
-  const row = Math.min(TOP+59, ROWS-1), shownAll = Math.floor((t-T_MSG)*12);
-  const text = MSG_CELLS, x0 = Math.floor((COLS-text.length)/2), shown = Math.min(text.length, shownAll);
-  for(let q=Math.max(x0-3,0); q<Math.min(x0+shown+3,COLS); q++) chars[row*COLS+q]=0;
-  for(let i=0;i<shown;i++){
-    if(!text[i]) continue;
-    const tint=[RED,GOLD,GREEN][(Math.floor(i/2)+Math.floor(t*1.5))%3], p=.9+.25*Math.sin(t*5+i);
-    setCell(row*COLS+x0+i, text[i], Math.min(1,tint[0]*p), Math.min(1,tint[1]*p), Math.min(1,tint[2]*p));
-  }
-}
 function frame(){
   chars.fill(0); colr.fill(0); owner.fill(0);
-  const C = cam(), W = 1 - smooth(span(T_ZOOM+.2, T_ZOOM+3.6));
+  const C = cam(), W = worldFade();
   if(W > 0){
     world(C);
-    if(t < T_ZOOM) drawStarAll(C);
-    drawSnow(true); treeMessage();
+    if(t < T_ZOOM){ drawStarAll(C); glowPass(); }
+    drawSnow(true);
     if(W < 1){ const N = COLS*ROWS;                        // everything but the star fades away
       for(let i=0;i<N;i++){ if(!chars[i]) continue; const j=i*3; colr[j]*=W; colr[j+1]*=W; colr[j+2]*=W;
         if(Math.max(colr[j],colr[j+1],colr[j+2]) < .03) chars[i]=0; } }
@@ -604,68 +723,69 @@ function frame(){
   if(t >= T_ZOOM){
     const sky = span(T_RISE, T_RISE+2.5)*.5;
     if(sky > 0){ drawSnow(false, sky); drawSnow(true, sky); }
-    const B = boardPose();
-    drawParts(); glowPass();
-    drawBoard(B);
+    drawParts();
+    drawBoard(boardPose());
     drawStarAll(C);
+    glowPass();
   }
 }
 
 function draw(){
   ctx.fillStyle = "#080a12"; ctx.fillRect(0,0,canvas.width,canvas.height);
-  drawCongrats();
+  const W = worldFade(), cx = canvas.width/2;
+  // behind the grid: 2026 rising up behind the tree, CONGRATULATIONS behind the board and fireworks
+  if(t >= T_2026 && W > 0){ const A = PX.y2026, a = smooth(span(T_2026, T_2026+1.8));
+    drawArt(A, Math.round(cx - A.width/2), Math.round((TOP+23*D)*cellH - A.height/2 + (1-a)*6*D*cellH), .34*a*W, (t*.15)%1.4); }
+  if(t >= T_CONG){ const A = PX.cg, a = smooth(span(T_CONG, T_CONG+1.2)), cgY = FG.cg0 + (FG.cg1-FG.cg0)*boardPose().u;
+    const half = A.width/2*a;                         // opens out from the middle
+    drawArt(A, Math.round(cx - A.width/2), Math.round(cgY*cellH - A.height/2), 1, ((t-T_CONG)*.35)%1.6, half*2, A.width/2-half); }
   for(let i=0;i<chars.length;i++){
     const code = chars[i]; if(!code || code===32) continue;
     const r=(Math.min(1,colr[i*3])*15+.5)|0, g=(Math.min(1,colr[i*3+1])*15+.5)|0, b=(Math.min(1,colr[i*3+2])*15+.5)|0;
     if(!(r|g|b)) continue;
-    const gl = glyph(code, r*256+g*16+b, r,g,b);
-    ctx.drawImage(gl, Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH) - gl.pad);
+    ctx.drawImage(glyph(code, r*256+g*16+b, r,g,b), Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH));
   }
-  // the wish, typed out in real Thai text over a soft dark panel
-  if(MSG && t >= T_TYPE-.8){
-    const a = smooth(span(T_TYPE-.8, T_TYPE+.4)), Pn = MSG.panel, n = (t-T_TYPE)*17;
-    ctx.save();
-    ctx.fillStyle = `rgba(8,10,18,${(.62*a).toFixed(3)})`; ctx.strokeStyle = `rgba(255,196,90,${(.3*a).toFixed(3)})`;
-    ctx.lineWidth = Math.max(1, MSG.fp*.06);
-    ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(Pn.x, Pn.y, Pn.w, Pn.h, MSG.fp*.6); else ctx.rect(Pn.x, Pn.y, Pn.w, Pn.h);
+  // in front: สุขสันต์เดือนธันวา under the tree
+  if(t > T_MSG && W > 0){ const A = PX.tree, n = Math.floor((t-T_MSG)*9), k = Math.min(n, A.cuts.length-1);
+    drawArt(A, Math.round(cx - A.width/2), Math.round((TOP+58*D)*cellH - A.height/2), W, (t*.2)%1.4, k >= A.cuts.length-1 ? A.width : A.cuts[k]*A.B); }
+  // the wish, typed out letter by letter over a soft dark panel
+  if(WISHL && t >= T_TYPE-.8){
+    const a = smooth(span(T_TYPE-.8, T_TYPE+.4)), Pn = WISHL.panel, n = (t-T_TYPE)*17;
+    ctx.fillStyle = `rgba(8,10,18,${(.62*a).toFixed(3)})`; ctx.strokeStyle = `rgba(255,196,90,${(.35*a).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1, WISHL.B*.7);
+    ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(Pn.x, Pn.y, Pn.w, Pn.h, Pn.r); else ctx.rect(Pn.x, Pn.y, Pn.w, Pn.h);
     ctx.fill(); ctx.stroke();
-    ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
-    ctx.shadowColor = "rgba(255,190,90,.55)"; ctx.shadowBlur = MSG.fp*.45;
-    MSG.lines.forEach((Ln, i) => {
-      const k = clamp(Math.floor(n - Ln.start), 0, Ln.g.length); if(!k) return;
-      ctx.font = Ln.font;
-      const p = ((t*.22 + i*.06) % 1.8) - .4, gr = ctx.createLinearGradient(Ln.x, 0, Ln.x+Ln.w, 0);
-      const base = Ln.sign ? "#ffc45a" : "#fff4e0", hi = Ln.sign ? "#ffffff" : "#ffd27a";
-      gr.addColorStop(0, base); gr.addColorStop(clamp(p-.12,0,1), base); gr.addColorStop(clamp(p,0,1), hi);
-      gr.addColorStop(clamp(p+.12,0,1), base); gr.addColorStop(1, base);
-      ctx.fillStyle = gr;
-      const txt = Ln.g.slice(0,k).join("");
-      ctx.fillText(txt, Ln.x, Ln.y);
-      if(k < Ln.g.length){ ctx.fillStyle = "#ffc45a"; ctx.fillText("✦", Ln.x + ctx.measureText(txt).width + MSG.fp*.15, Ln.y); }
-    });
-    ctx.restore();
+    for(const Ln of WISHL.lines){
+      const k = clamp(Math.floor(n - Ln.start), 0, Ln.count); if(!k) continue;
+      const A = Ln.art; drawArt(A, Ln.x, Ln.y, 1, ((t*.18 + Ln.i*.07)%1.6), k >= Ln.count ? A.width : A.cuts[k]*A.B);
+    }
   }
+  drawShark();
 }
 
 /* ---------- touch / mouse ---------- */
 const touches = new Map();
 let pinch = 0, lastTap = 0, downAt = null, lastMove = 0;
-const zoomBy = f => { if(t < T_ZOOM) scale = clamp(scale*f, 160, 520); };
+const zoomBy = f => { if(t < T_ZOOM) scale = clamp(scale*f, 160*D, 520*D); };
 const spread = () => { const [a,b] = [...touches.values()]; return Math.hypot(a.x-b.x, a.y-b.y); };
+const onShark = e => { const r = canvas.getBoundingClientRect(), x = (e.clientX-r.left)*DPR, y = (e.clientY-r.top)*DPR;
+  return x >= SHK.x && x <= SHK.x+SHK.w && y >= SHK.y && y <= SHK.y+SHK.h; };
 canvas.addEventListener("pointerdown", e => {
+  if(onShark(e)){ pokeShark(); return; }
   canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
   canvas.classList.add("drag"); yawVel = 0; lastMove = performance.now();
   if(touches.size === 2){ pinch = spread(); downAt = null; } else downAt = {x:e.clientX, y:e.clientY, time:performance.now()};
 });
 canvas.addEventListener("pointermove", e => {
-  const p = touches.get(e.pointerId); if(!p) return;
+  const p = touches.get(e.pointerId);
+  if(!p){ if(e.pointerType === "mouse") canvas.style.cursor = onShark(e) ? "pointer" : ""; return; }
   const dx = e.clientX-p.x, dy = e.clientY-p.y; p.x = e.clientX; p.y = e.clientY;
   if(touches.size >= 2){ const d = spread(); if(pinch>0 && d>0) zoomBy(d/pinch); pinch = d; return; }
   const k = Math.max(cssCell, .45);                 // CSS px -> canvas units
   const turn = -dx/k*.008, now = performance.now();
   yaw += turn;
-  if(t >= T_ZOOM) starYaw += turn*1.5;              // in the finale, dragging spins the star
+  if(t >= T_LAND) starDrag += turn*1.5; else if(t >= T_ZOOM) starYaw += turn*1.5;   // in the finale, dragging spins the star
   else pitch = clamp(pitch + dy/k*.004, -.15, .85);
   yawVel = clamp(turn / Math.max((now-lastMove)/1000, 1/60), -8, 8); lastMove = now;
 });
@@ -827,13 +947,17 @@ function musicTick(){
 }
 const labelMusic = () => { musicBtn.textContent = !musicOn ? "M music" : tracks && tracks.length ? "M music ♪" : "M loading…"; };
 const syncAudio = () => { if(ac) (paused || document.hidden ? ac.suspend() : ac.resume()).catch(()=>{}); };
-musicBtn.addEventListener("click", () => {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if(!AC){ musicBtn.textContent = "no audio"; return; }
+function ensureAC(){
+  const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
   // iPhone/iPad (iOS 16.4+): play even when the silent switch is on
   try { if(navigator.audioSession) navigator.audioSession.type = "playback"; } catch(_){}
   if(!ac){ ac = new AC(); master = ac.createGain(); master.gain.value = .9; master.connect(ac.destination); }
-  ac.resume();
+  if(!paused) ac.resume();
+  return ac;
+}
+musicBtn.addEventListener("click", () => {
+  if(!(window.AudioContext || window.webkitAudioContext)){ musicBtn.textContent = "no audio"; return; }
+  ensureAC();
   musicOn = !musicOn;
   if(musicOn && !tracks){
     tracks = [];
@@ -860,7 +984,7 @@ function hud(){
 pauseBtn.addEventListener("click", () => setPaused(!paused));
 function replay(){
   t = 0; resetView(); setPaused(false);
-  parts.length = 0; nextRocket = T_CONG; rockets = 0;
+  parts.length = 0; nextRocket = T_CONG; rockets = 0; starDrag = 0; landYaw = null;
   if(musicOn && tracks && tracks[0]) goScene(0, 1.2);
 }
 document.getElementById("replay").addEventListener("click", replay);
@@ -871,10 +995,11 @@ window.addEventListener("keydown", e => {
   else if(e.code==="KeyR") replay();
   else if(e.code==="KeyM") musicBtn.click();
   else if(e.code==="KeyS") document.getElementById("snap").click();
+  else if(e.code==="KeyB") pokeShark();
   else if(e.code==="Escape") shotBox.hidden = true;
   // arrows and +/- for keyboards and TV remotes
-  else if(e.key==="ArrowLeft"){ yaw += .2; yawVel = 0; if(t >= T_ZOOM) starYaw += .3; }
-  else if(e.key==="ArrowRight"){ yaw -= .2; yawVel = 0; if(t >= T_ZOOM) starYaw -= .3; }
+  else if(e.key==="ArrowLeft"){ yaw += .2; yawVel = 0; if(t >= T_LAND) starDrag += .3; else if(t >= T_ZOOM) starYaw += .3; }
+  else if(e.key==="ArrowRight"){ yaw -= .2; yawVel = 0; if(t >= T_LAND) starDrag -= .3; else if(t >= T_ZOOM) starYaw -= .3; }
   else if(e.key==="ArrowUp") pitch = clamp(pitch+.07, -.15, .85);
   else if(e.key==="ArrowDown") pitch = clamp(pitch-.07, -.15, .85);
   else if(e.key==="+" || e.key==="=") zoomBy(1.12);
@@ -889,8 +1014,14 @@ function step(dt){
     if(s.y>=ROWS) s.y -= ROWS; s.x = ((s.x%COLS)+COLS)%COLS; }
   // the star: gentle sway on the tree, then a spin that speeds up, falls, and settles on the board
   if(t < T_ZOOM) starYaw = .45*Math.sin(t*.9);
-  else starYaw += dt*(t < T_SPIN ? 2.2*smooth(span(T_ZOOM, T_SPIN)) : t < T_LAND ? 2.2 + 1.5*smooth(span(T_RISE, T_LAND))
-                      : .8 + 2.9*Math.exp(-(t-T_LAND)*1.2));
+  else if(t < T_LAND) starYaw += dt*(t < T_SPIN ? 2.2*smooth(span(T_ZOOM, T_SPIN)) : 2.2 + 1.5*smooth(span(T_RISE, T_LAND)));
+  else {                                             // on the board: faces you, sways, and does a full turn every few seconds
+    if(t0 < T_LAND) landYaw = starYaw;
+    starDrag *= Math.exp(-dt*1.2);
+    const ph = (t-T_LAND) % 5, target = starDrag + .3*Math.sin((t-T_LAND)*1.4) + (ph < 1.3 ? smoother(ph/1.3)*TAU : 0);
+    const w = landYaw == null ? 1 : smooth((t-T_LAND)/1.2), ly = landYaw == null ? target : landYaw - TAU*Math.round((landYaw-target)/TAU);
+    starYaw = ly + (target-ly)*w;
+  }
   if(t > T_RISE && t < T_LAND){                      // sparkling trail behind the falling star
     const S = starPose(null);
     for(let k=0;k<3;k++) spark(S.x*CW + R_(-.3,.3)*S.R, S.y*CH + R_(-.3,.3)*S.R, R_(-25,25), R_(-25,25) + (t < T_DROP ? 60 : -40),
@@ -918,6 +1049,7 @@ function tick(now){
   if(now - prev < 30){ requestAnimationFrame(tick); return; }   // ~30 fps: smooth on slow phones, saves battery
   const dt = Math.min((now-prev)/1000, .1); prev = now;
   if(!paused) step(dt);
+  stepShark(dt);
   musicTick();
   frame(); draw(); hud();
   requestAnimationFrame(tick);
