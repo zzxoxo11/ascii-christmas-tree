@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="th">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&display=swap">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="theme-color" content="#080a12">
@@ -63,7 +66,7 @@ const Y0 = 0.22, Y1 = 1.95;
 const T_GROW=[0.8,6.5], T_GARLAND=[6.5,8.5], T_BAUBLE=[8.5,10.5], T_LIGHTS=[10,12], T_GIFTS=[11,13], T_STAR=13, T_MSG=14, T_2026=14.6;
 // finale: zoom into the star -> the star alone, spinning -> it falls onto a Royal Thai Army shoulder board
 //         -> CONGRATULATIONS + fireworks -> the board slides up and the wish types out underneath
-const T_ZOOM=21, T_SPIN=26, T_RISE=29, T_DROP=30, T_LAND=32, T_CONG=33, T_TEXT=36.5, T_SLIDE=1.5, T_TYPE=37.6;
+const T_ZOOM=21, T_SPIN=26, T_RISE=29, T_DROP=30, T_LAND=32, T_CONG=33, T_TEXT=36.5, T_SLIDE=1.5, T_ENV=37.8, T_OPEN=40.4, T_WRITE=42.4;
 const RAMP = " .,:;-~=+vxX%&#W@", LIGHT_CHARS = "oO*@";
 const GREEN=[.15,.62,.28], RED=[.92,.12,.15], GOLD=[1,.78,.25], SILVER=[.82,.85,.92], WHITE=[.95,.97,1],
       BROWN=[.45,.27,.12], BLUE=[.22,.38,.95], WARM=[1,.85,.45],
@@ -313,7 +316,7 @@ function draw2026(){
 function drawCongrats(){                          // on its own half-size letter grid, behind everything in the main grid
   if(t < T_CONG || !MASKCG) return;
   const m = MASKCG, cgY = FG.cg0 + (FG.cg1-FG.cg0)*boardPose().u, a = span(T_CONG, T_CONG+1.3);
-  const c0 = Math.round(CX*2 - m.cols/2), r0 = Math.round(cgY*2 - m.rows/2), sw = cellW/2, sh_ = cellH/2;
+  const cgX = CX + (FG.cgX1-CX)*boardPose().u, c0 = Math.round(cgX*2 - m.cols/2), r0 = Math.round(cgY*2 - m.rows/2), sw = cellW/2, sh_ = cellH/2;
   const sweep = ((t-T_CONG)*56) % (m.cols+80) - 40, CHS = "+*#%@";
   for(let r=0;r<m.rows;r++){ const u = r/m.rows;
     for(let q=0;q<m.cols;q++){ const j = r*m.cols+q, cv = m.cov[j]; if(cv < .3) continue;
@@ -338,38 +341,90 @@ const SEG = (typeof Intl !== "undefined" && Intl.Segmenter) ? new Intl.Segmenter
 const graphemes = s => SEG ? Array.from(SEG.segment(s), x => x.segment) : (s.match(/.[ัำ-ฺ็-๎]*/gu) || []);
 const PX = {};
 let MASK26 = null, MASKCG = null;
-let WISHL = null;
-function layoutWish(dpr){
-  const top = FG.msgTop*cellH, bottom = UR*cellH - (PX.shark ? PX.shark.height + 16*dpr : cellH), cx = canvas.width/2, maxW = Math.min(canvas.width*.92, 720*dpr);
-  const mc = document.createElement("canvas").getContext("2d");
-  let B = Math.max(1, Math.round(dpr)), px = 14, lines = [], lineH = 0, total = 0;
-  for(let tries=0; tries<24; tries++){
-    mc.font = `700 ${px}px ${THAI_FONT}`; lines = [];
-    const lim = maxW/B - 4;
-    for(const s of WISH){
-      let cur = "";
-      for(const tok of s.split("|")){ if(cur && mc.measureText((cur+tok).trim()).width > lim){ lines.push(cur.trim()); cur = tok; } else cur += tok; }
-      lines.push(cur.trim());
-    }
-    lineH = Math.ceil(px*1.75)*B; total = (lines.length + 1.5)*lineH;
-    if(total <= bottom-top) break;
-    if(px > 10) px--; else if(B > 1) B--; else break;
+
+const LETTER_FONT = "'Charm', 'Sarabun', 'Noto Sans Thai', Thonburi, Tahoma, serif";
+let LET = null;
+function layoutWish(dpr){                         // the letter: an envelope pops up, opens, and the letter unfolds
+  const top = FG.msgTop*cellH, bottom = UR*cellH - (PX.shark ? PX.shark.height + 14*dpr : cellH), cx = FG.cgX1*cellW;
+  const pw = Math.min(FG.wide ? COLS*.5*cellW : canvas.width - 24*dpr, 600*dpr), mc = document.createElement("canvas").getContext("2d");
+  const toks = []; WISH.forEach(w => { const ts = w.split("|"); ts[ts.length-1] = ts[ts.length-1].trim() + " "; toks.push(...ts); });
+  let fs = 26*dpr, lines, lh, pad, ph, indent;
+  for(;;){
+    mc.font = `700 ${fs}px ${LETTER_FONT}`; pad = fs*1.2; indent = fs*2; lh = fs*1.7; lines = [];
+    const lim = pw - pad*2; let cur = "";
+    for(const tk of toks){ const w = mc.measureText((cur+tk).trim()).width + (lines.length ? 0 : indent);
+      if(cur && w > lim){ lines.push(cur.trim()); cur = tk; } else cur += tk; }
+    lines.push(cur.trim());
+    ph = pad*2.3 + (lines.length + 1.3)*lh + pad*.6;
+    if(ph <= bottom - top || fs <= 12*dpr) break;
+    fs -= dpr;
   }
-  const depth = Math.max(1, Math.round(B*.6)), y0 = top + Math.max(0, (bottom-top-total)*.3);
-  const cream = (x,y,h) => { const u = y/h; return [1, .97-.1*u, .86-.25*u]; };
-  WISHL = {lines:[], B};
-  let start = 0, blockW = 0;
-  lines.forEach((s,i) => {
-    const m = bitsText(s, px, 700), art = pixelArt(m, B, (x,y) => cream(x,y,m.h), depth), count = m.cuts.length-1;
-    blockW = Math.max(blockW, art.width);
-    WISHL.lines.push({art, count, start, i, x:Math.round(cx - art.width/2), y:Math.round(y0 + i*lineH)});
-    start += count + 6;
-  });
-  const ms = bitsText(SIGN, px, 800), sart = pixelArt(ms, B, (x,y) => { const u = y/ms.h; return [1, .86-.3*u, .3-.2*u]; }, depth);
-  blockW = Math.max(blockW, sart.width);
-  WISHL.lines.push({art:sart, count:ms.cuts.length-1, start:start+8, i:lines.length, x:Math.round(cx + blockW/2 - sart.width), y:Math.round(y0 + (lines.length+.4)*lineH)});
-  const pad = lineH*.55;
-  WISHL.panel = {x:cx - blockW/2 - pad, y:y0 - pad*.6, w:blockW + pad*2, h:total + pad*.5, r:lineH*.35};
+  let start = 0;
+  const L_ = lines.map((str, i) => { const w = mc.measureText(str).width, o = {str, w, start, x: i ? 0 : indent}; start += str.length + 4; return o; });
+  mc.font = `700 ${fs*1.05}px ${LETTER_FONT}`;
+  const sw = mc.measureText(SIGN).width, py = top + Math.max(0, (bottom - top - ph)*.4);
+  const ew = Math.min(pw*.7, 320*dpr), eh = ew*.62;
+  LET = {x:cx - pw/2, y:py, w:pw, h:ph, fs, lh, pad, lines:L_, sign:{w:sw, start:start + 6}, cx, ew, eh, ecy:Math.min(py + ph*.45, (top + bottom)/2)};
+}
+function starPath(c, x, y, R){ c.beginPath(); for(let k=0;k<10;k++){ const a = k*Math.PI/5, r = k%2 ? R*.4 : R; c.lineTo(x + Math.sin(a)*r, y - Math.cos(a)*r); } c.closePath(); }
+function paper(c, x, y, w, h, Lt, write){        // cream letter paper with ruled lines; write = how many characters are inked
+  c.save();
+  c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 18*DPR; c.shadowOffsetY = 6*DPR;
+  const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, "#fdf7e8"); g.addColorStop(1, "#f3e6c8");
+  c.fillStyle = g; c.beginPath(); c.rect(x, y, w, h); c.fill(); c.restore();
+  if(!Lt) return;
+  const k = w/Lt.w, fs = Lt.fs*k, lh = Lt.lh*k, pad = Lt.pad*k, base = y + pad*2.3;
+  c.save();
+  c.strokeStyle = "rgba(200,160,90,.55)"; c.lineWidth = Math.max(1, DPR*.8); c.strokeRect(x + pad*.35, y + pad*.35, w - pad*.7, h - pad*.7);
+  c.fillStyle = "#d9a531"; starPath(c, x + w/2, y + pad*.8, fs*.34); c.fill();
+  c.strokeStyle = "rgba(90,110,170,.22)"; c.lineWidth = Math.max(1, DPR*.7);
+  for(let i=0;i<=Lt.lines.length+1;i++){ const yy = Math.round(base + i*lh + lh*.22) + .5; c.beginPath(); c.moveTo(x + pad, yy); c.lineTo(x + w - pad, yy); c.stroke(); }
+  if(write == null){ c.restore(); return; }
+  c.font = `700 ${fs}px ${LETTER_FONT}`; c.textBaseline = "alphabetic"; c.fillStyle = "#26305e";
+  const ink = (str, sx, sy, sw, st, len) => {    // reveal left to right, like a pen moving
+    const f = clamp((write - st)/len, 0, 1); if(f <= 0) return;
+    c.save(); c.beginPath(); c.rect(sx - fs*.3, sy - fs*1.4, sw*f + fs*.3, fs*2.2); c.clip(); c.fillText(str, sx, sy); c.restore();
+  };
+  Lt.lines.forEach((L, i) => ink(L.str, x + pad + L.x*k, base + i*lh, L.w*k, L.start, L.str.length));
+  c.font = `700 ${fs*1.05}px ${LETTER_FONT}`; c.fillStyle = "#9a2433";
+  ink(SIGN, x + w - pad - Lt.sign.w*k, base + (Lt.lines.length + .9)*lh, Lt.sign.w*k, Lt.sign.start, SIGN.length);
+  c.restore();
+}
+function drawLetter(){
+  if(!LET || t < T_ENV) return;
+  const E = LET, c = ctx, ew = E.ew, eh = E.eh;
+  const pop = clamp((t - T_ENV)/.7, 0, 1), back = 1.70158, sc = pop < 1 ? 1 + (back+1)*Math.pow(pop-1,3) + back*Math.pow(pop-1,2) : 1;
+  const open = clamp((t - T_OPEN)/.5, 0, 1), pull = smooth(clamp((t - T_OPEN - .5)/.8, 0, 1)), unf = smoother(clamp((t - T_OPEN - 1.3)/.8, 0, 1));
+  const ecy = E.ecy + (1 - smooth(pop))*eh*.8, shake = t > T_OPEN - .6 && t < T_OPEN ? .06*Math.sin(t*38)*Math.sin((T_OPEN - t)/.6*Math.PI) : 0;
+  const bob = t < T_OPEN ? Math.sin((t - T_ENV)*2.4)*eh*.03 : 0;
+  const pr = {x:-ew*.43, y:-eh/2 + eh*.06 - pull*eh*.78, w:ew*.86, h:eh*.86};      // the letter inside, in envelope space
+  if(unf < 1){
+    c.save(); c.globalAlpha = Math.min(1, pop*3)*(1 - unf);
+    c.translate(E.cx, ecy + bob + unf*eh*1.6); c.rotate(shake); c.scale(Math.max(.01, sc), Math.max(.01, sc));
+    c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = 20*DPR; c.shadowOffsetY = 8*DPR;
+    c.fillStyle = "#b99a64"; c.fillRect(-ew/2, -eh/2, ew, eh);                   // inside of the envelope
+    c.shadowColor = "transparent";
+    const fy = -eh/2 + eh*.58*(1 - 2*open);                                       // flap tip: down when closed, up when open
+    if(open > .5){ c.fillStyle = "#e2cb9a"; c.beginPath(); c.moveTo(-ew/2, -eh/2); c.lineTo(ew/2, -eh/2); c.lineTo(0, fy); c.closePath(); c.fill(); }
+    if(unf <= 0) paper(c, pr.x, pr.y, pr.w, pr.h, null);
+    c.fillStyle = "#f0dfb8"; c.beginPath(); c.moveTo(-ew/2, -eh/2 + eh*.02); c.lineTo(0, eh*.08); c.lineTo(ew/2, -eh/2 + eh*.02); c.lineTo(ew/2, eh/2); c.lineTo(-ew/2, eh/2); c.closePath(); c.fill();
+    c.strokeStyle = "rgba(140,105,55,.45)"; c.lineWidth = Math.max(1, DPR); c.beginPath();
+    c.moveTo(-ew/2, eh/2); c.lineTo(-ew*.06, -eh*.02); c.moveTo(ew/2, eh/2); c.lineTo(ew*.06, -eh*.02); c.stroke();
+    if(open <= .5){ c.fillStyle = "#e9d6ab"; c.beginPath(); c.moveTo(-ew/2, -eh/2); c.lineTo(ew/2, -eh/2); c.lineTo(0, fy); c.closePath(); c.fill(); c.stroke(); }
+    const sa = 1 - clamp(open/.35, 0, 1);
+    if(sa > 0){                                                                   // red wax seal with a gold star
+      c.globalAlpha *= sa; const sy = -eh/2 + eh*.58, sr = eh*.15;
+      c.fillStyle = "#a3202c"; c.beginPath(); c.arc(0, sy, sr, 0, TAU); c.fill();
+      c.fillStyle = "#c8363f"; c.beginPath(); c.arc(-sr*.12, sy - sr*.12, sr*.78, 0, TAU); c.fill();
+      c.fillStyle = "#ffd25a"; starPath(c, 0, sy, sr*.6); c.fill();
+    }
+    c.restore();
+  }
+  if(unf > 0){                                                                    // the letter comes out and opens up
+    const s0 = Math.max(.01, sc), sx = E.cx + pr.x*s0, sy = E.ecy + pr.y*s0;
+    const x = sx + (E.x - sx)*unf, y = sy + (E.y - sy)*unf, w = pr.w*s0 + (E.w - pr.w*s0)*unf, h = pr.h*s0 + (E.h - pr.h*s0)*unf;
+    paper(c, x, y, w, h, unf >= 1 ? E : null, unf >= 1 ? (t - T_WRITE)*22 : null);
+  }
 }
 
 /* ---------- finale geometry (cells / unit px, worked out in layout) ---------- */
@@ -383,16 +438,19 @@ function layoutFinale(dpr, vw){
   const ext = Math.min(uw*.7, uh*.62);              // the board turns in 3D at about 45 degrees: it needs about the same width and height
   FG.BH = ext/2.1; FG.BW = FG.BH*2.7; FG.T = FG.BH*.16; FG.ext = ext;
   FG.by0 = UR*.54; FG.by1 = 1 + ext/2/CH;
+  FG.wide = uw > uh*1.15;                          // wide screens: the board goes left, the letter sits on the right
+  FG.bx1 = FG.wide ? COLS*.24 : CX; FG.cgX1 = FG.wide ? COLS*.7 : CX;
+  if(FG.wide) FG.by1 = UR*.5;
   MASK26 = textMask("2026", "'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif", Math.min(COLS-2, Math.round(78*D)), Math.round(18*D), 1.5);
   MASKCG = textMask("CONGRATULATIONS", "Impact, Haettenschweiler, 'Arial Narrow', 'Helvetica Neue', 'Roboto Condensed', Arial, sans-serif",
-                    2*Math.floor(Math.min(COLS*.94, FG.BW*1.3/CW)), 2*clamp(Math.round(UR*.12), 5, 14), 2.4);   // drawn with half-size letters
+                    2*Math.floor(Math.min(COLS*(FG.wide ? .5 : .94), FG.BW*1.3/CW)), 2*clamp(Math.round(UR*.12), 5, 14), 2.4);   // drawn with half-size letters
   const Bs = Math.max(2, Math.round(1.6*dpr));
   PX.shark = sharkArt(Bs, false); PX.sharkBlink = sharkArt(Bs, true);
   const md = bitsText("boo boo", 12, 800);
   PX.doo = pixelArt(md, Math.max(2, Math.round(1.2*dpr)), (x,y) => [.6+.02*y, .92, 1], 1);
   const cgRows = MASKCG.rows/2;
   FG.cg0 = Math.max(cgRows/2+1, (FG.by0 - ext/2/CH)*.5);
-  FG.cg1 = FG.by1 + ext/2/CH + .8 + cgRows/2;
+  FG.cg1 = FG.wide ? Math.max(cgRows/2 + 1.5, UR*.13) : FG.by1 + ext/2/CH + .8 + cgRows/2;
   FG.msgTop = FG.cg1 + cgRows/2 + 1;
   layoutWish(dpr);
 }
@@ -474,14 +532,13 @@ function cam(){
   }
   return {sc, cp, sp, baseRow, sr: baseRow - (Y1+.06)*cp*sc/CH};
 }
-// the shoulder board: 45 degrees about z (button end up-left), tipped 45 degrees about x, and spinning about its own length
-// (it lingers on the front, then turns past the red back with its clip)
+// the shoulder board: leaning 45 degrees (button end up-left) and swinging only about the screen's x axis,
+// pinned at its top tip so the top stays still
 let BRc = 1, BRs = 0, BTc = 1, BTs = 0, BYc = 1, BYs = 0, BSc = 1, BSs = 0;
+const TILT0 = Math.PI/4;
 function setBoardRot(){
-  const tt = Math.max(0, t - T_RISE), ts = Math.max(0, t - T_LAND - 1.5)*.5, ph = ts - .75*Math.sin(ts) + starDrag;   // dragging turns it too
-  const rot = -Math.PI/4 + .1*Math.sin(tt*.7), tilt = Math.PI/4 + .08*Math.sin(tt*.45), yaw = .3*Math.sin(tt*.55) - .12;
-  BRc = Math.cos(rot); BRs = Math.sin(rot); BTc = Math.cos(tilt); BTs = Math.sin(tilt); BYc = Math.cos(yaw); BYs = Math.sin(yaw);
-  BSc = Math.cos(ph); BSs = Math.sin(ph);
+  const ts = Math.max(0, t - T_LAND - .8), tilt = clamp(TILT0 + .5*Math.sin(ts*.9)*Math.min(1, ts) + starDrag*.6, .05, 1.45);   // dragging tips it too
+  BRc = Math.cos(-Math.PI/4); BRs = Math.sin(-Math.PI/4); BTc = Math.cos(tilt); BTs = Math.sin(tilt);
 }
 const bRot = (x,y0,z0) => { const y = y0*BSc - z0*BSs, z = y0*BSs + z0*BSc;
   const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*BTc - z*BTs, z2 = y1*BTs + z*BTc;
@@ -491,10 +548,11 @@ const bInv = (x,y,z) => { const x1 = x*BYc - z*BYs, z2 = x*BYs + z*BYc, y1 = y*B
 const boardFacing = () => bRot(0,0,1)[2];               // > 0: the front (with the star) faces you
 function boardPose(){
   const u = smoother(span(T_TEXT, T_TEXT+T_SLIDE));
-  return {x:CX, y:FG.by0 + (FG.by1-FG.by0)*u, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
+  const pin = FG.BW/2*-BRs*(BTc - Math.cos(TILT0))/CH;     // keep the top tip where it is while the board swings
+  return {x:CX + (FG.bx1-CX)*u, y:FG.by0 + (FG.by1-FG.by0)*u + pin, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
 }
 function slotOf(B){
-  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(-W/2 + H*1.17, 0, FG.T*B.s/2 + H*.02);   // one star, just below the button
+  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.78, 0, FG.T*B.s/2 + H*.02);     // one star, toward the lower end
   return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.38};
 }
 function starPose(C){
@@ -554,7 +612,7 @@ function drawStar(P, rot, col, bright){
     // brighter along the raised centre ridge, a hot glint near the middle: reads as a sculpted, metal star
     const w0 = clamp(1-bs-bu, 0, 1), small = P.R/CW < 14 ? .25 : .08, v = clamp(best.bb*(.78+.4*w0) + best.spec*(.7+.6*w0) + small, 0, 1);
     const vv = P.cut ? .45 + .55*v : v;               // on the board: always bright and solid, so it reads clearly
-    const k = (.32+.85*vv)*bright, hl = best.spec*(.35+.5*w0)*bright, i = r*COLS+q;
+    const k = (.32+.85*vv)*bright, hl = best.spec*(.35+.5*w0)*bright*(P.cut ? .35 : 1), i = r*COLS+q;
     setCell(i, RAMP.charCodeAt(clamp(Math.floor(vv*(RAMP.length-1)), P.cut ? 9 : 3, RAMP.length-1)),
       Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl*.9), Math.min(1,col[2]*k+hl*.5));
     starMask[i] = 1; hits.push(i);
@@ -592,7 +650,7 @@ function drawStarAll(C){
   drawRays(P, t < T_RISE ? 1 : t < T_LAND ? .3 : .5*Math.exp(-(t-T_LAND)*2));
   const rot = t < T_DROP ? screenRot(starYaw, .16 + .06*Math.sin(t*.8))
             : boardStarRot(t < T_LAND ? Math.pow(1-span(T_DROP, T_LAND), 2)*6*Math.PI : 0);
-  drawStar(P, rot, t >= T_DROP ? [1,.93,.42] : STAR_GOLD, t >= T_DROP ? 1.3 : .9 + .12*Math.sin(t*4));
+  drawStar(P, rot, t >= T_DROP ? [1,.8,.16] : STAR_GOLD, t >= T_DROP ? 1.2 : .9 + .12*Math.sin(t*4));
 }
 
 /* ---------- Royal Thai Army shoulder board, ray-traced in 3D ----------
@@ -827,18 +885,7 @@ function draw(){
     if(!(r|g|b)) continue;
     ctx.drawImage(glyph(code, r*256+g*16+b, r,g,b), Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH));
   }
-  // the wish, typed out letter by letter over a soft dark panel
-  if(WISHL && t >= T_TYPE-.8){
-    const a = smooth(span(T_TYPE-.8, T_TYPE+.4)), Pn = WISHL.panel, n = (t-T_TYPE)*17;
-    ctx.fillStyle = `rgba(8,10,18,${(.62*a).toFixed(3)})`; ctx.strokeStyle = `rgba(255,196,90,${(.35*a).toFixed(3)})`;
-    ctx.lineWidth = Math.max(1, WISHL.B*.7);
-    ctx.beginPath(); if(ctx.roundRect) ctx.roundRect(Pn.x, Pn.y, Pn.w, Pn.h, Pn.r); else ctx.rect(Pn.x, Pn.y, Pn.w, Pn.h);
-    ctx.fill(); ctx.stroke();
-    for(const Ln of WISHL.lines){
-      const k = clamp(Math.floor(n - Ln.start), 0, Ln.count); if(!k) continue;
-      const A = Ln.art; drawArt(A, Ln.x, Ln.y, 1, ((t*.18 + Ln.i*.07)%1.6), k >= Ln.count ? A.width : A.cuts[k]*A.B);
-    }
-  }
+  drawLetter();
   drawShark();
 }
 
@@ -1128,6 +1175,7 @@ function tick(now){
 }
 frame(); draw(); hud();
 layout();                    // the bar has its real height now that the stats are filled in
+if(document.fonts && document.fonts.load) document.fonts.load("700 20px Charm", "ขอ").then(() => layoutWish(DPR)).catch(() => {});   // re-wrap the letter once its font is here
 requestAnimationFrame(tick);
 })();
 </script>
