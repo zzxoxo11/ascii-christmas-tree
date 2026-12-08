@@ -340,9 +340,9 @@ const PX = {};
 let MASK26 = null, MASKCG = null;
 let WISHL = null;
 function layoutWish(dpr){
-  const top = FG.msgTop*cellH, bottom = UR*cellH - (PX.shark ? PX.shark.height + 16*dpr : cellH), cx = canvas.width/2, maxW = Math.min(canvas.width*.92, 1000*dpr);
+  const top = FG.msgTop*cellH, bottom = UR*cellH - (PX.shark ? PX.shark.height + 16*dpr : cellH), cx = canvas.width/2, maxW = Math.min(canvas.width*.92, 720*dpr);
   const mc = document.createElement("canvas").getContext("2d");
-  let B = Math.max(2, Math.round(1.45*dpr)), px = 13, lines = [], lineH = 0, total = 0;
+  let B = Math.max(1, Math.round(dpr)), px = 14, lines = [], lineH = 0, total = 0;
   for(let tries=0; tries<24; tries++){
     mc.font = `700 ${px}px ${THAI_FONT}`; lines = [];
     const lim = maxW/B - 4;
@@ -353,7 +353,7 @@ function layoutWish(dpr){
     }
     lineH = Math.ceil(px*1.75)*B; total = (lines.length + 1.5)*lineH;
     if(total <= bottom-top) break;
-    if(B > 2) B--; else if(px > 8) px--; else break;
+    if(px > 10) px--; else if(B > 1) B--; else break;
   }
   const depth = Math.max(1, Math.round(B*.6)), y0 = top + Math.max(0, (bottom-top-total)*.3);
   const cream = (x,y,h) => { const u = y/h; return [1, .97-.1*u, .86-.25*u]; };
@@ -380,15 +380,15 @@ function layoutFinale(dpr, vw){
   const uw = COLS*CW, uh = UR*CH;
   FG.mid = UR*.47;
   FG.Rbig = Math.min(uw, uh)*.36;
-  const ext = Math.min(uw*.9, uh*.48);              // the board turns in 3D at about 45 degrees: it needs about the same width and height
-  FG.BH = ext/.6/4.6; FG.BW = FG.BH*3.6; FG.T = FG.BH*.24; FG.ext = ext;
+  const ext = Math.min(uw*.7, uh*.62);              // the board turns in 3D at about 45 degrees: it needs about the same width and height
+  FG.BH = ext/2.1; FG.BW = FG.BH*2.7; FG.T = FG.BH*.16; FG.ext = ext;
   FG.by0 = UR*.54; FG.by1 = 1 + ext/2/CH;
   MASK26 = textMask("2026", "'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif", Math.min(COLS-2, Math.round(78*D)), Math.round(18*D), 1.5);
   MASKCG = textMask("CONGRATULATIONS", "Impact, Haettenschweiler, 'Arial Narrow', 'Helvetica Neue', 'Roboto Condensed', Arial, sans-serif",
                     2*Math.floor(Math.min(COLS*.94, FG.BW*1.3/CW)), 2*clamp(Math.round(UR*.12), 5, 14), 2.4);   // drawn with half-size letters
   const Bs = Math.max(2, Math.round(1.6*dpr));
   PX.shark = sharkArt(Bs, false); PX.sharkBlink = sharkArt(Bs, true);
-  const md = bitsText("ตาราเล่ตาลล่า", 12, 800);
+  const md = bitsText("boo boo", 12, 800);
   PX.doo = pixelArt(md, Math.max(2, Math.round(1.2*dpr)), (x,y) => [.6+.02*y, .92, 1], 1);
   const cgRows = MASKCG.rows/2;
   FG.cg0 = Math.max(cgRows/2+1, (FG.by0 - ext/2/CH)*.5);
@@ -474,26 +474,28 @@ function cam(){
   }
   return {sc, cp, sp, baseRow, sr: baseRow - (Y1+.06)*cp*sc/CH};
 }
-// the shoulder board: 45 degrees about z (button end up-left), tipped 45 degrees about x, and turning about y
-let BRc = 1, BRs = 0, BTc = 1, BTs = 0, BYc = 1, BYs = 0;
+// the shoulder board: 45 degrees about z (button end up-left), tipped 45 degrees about x, and spinning about its own length
+// (it lingers on the front, then turns past the red back with its clip)
+let BRc = 1, BRs = 0, BTc = 1, BTs = 0, BYc = 1, BYs = 0, BSc = 1, BSs = 0;
 function setBoardRot(){
-  const tt = Math.max(0, t - T_RISE), rot = -Math.PI/4 + .12*Math.sin(tt*.7), tilt = Math.PI/4 + .1*Math.sin(tt*.45), yaw = .85*Math.sin(tt*.55) - .2 + starDrag;   // dragging turns it too
+  const tt = Math.max(0, t - T_RISE), ts = Math.max(0, t - T_LAND - 1.5)*.5, ph = ts - .75*Math.sin(ts) + starDrag;   // dragging turns it too
+  const rot = -Math.PI/4 + .1*Math.sin(tt*.7), tilt = Math.PI/4 + .08*Math.sin(tt*.45), yaw = .3*Math.sin(tt*.55) - .12;
   BRc = Math.cos(rot); BRs = Math.sin(rot); BTc = Math.cos(tilt); BTs = Math.sin(tilt); BYc = Math.cos(yaw); BYs = Math.sin(yaw);
+  BSc = Math.cos(ph); BSs = Math.sin(ph);
 }
-const bRot = (x,y,z) => { const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*BTc - z*BTs, z2 = y1*BTs + z*BTc;
-  return [x1*BYc + z2*BYs, y2, -x1*BYs + z2*BYc]; };
-const STc = Math.cos(.08), STs = Math.sin(.08);         // the star on it is tipped toward you, so its five points stay clear
-const sRot = (x,y,z) => { const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*STc - z*STs, z2 = y1*STs + z*STc;
+const bRot = (x,y0,z0) => { const y = y0*BSc - z0*BSs, z = y0*BSs + z0*BSc;
+  const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*BTc - z*BTs, z2 = y1*BTs + z*BTc;
   return [x1*BYc + z2*BYs, y2, -x1*BYs + z2*BYc]; };
 const bInv = (x,y,z) => { const x1 = x*BYc - z*BYs, z2 = x*BYs + z*BYc, y1 = y*BTc + z2*BTs, z1 = -y*BTs + z2*BTc;
-  return [x1*BRc + y1*BRs, -x1*BRs + y1*BRc, z1]; };
+  const yy = -x1*BRs + y1*BRc; return [x1*BRc + y1*BRs, yy*BSc + z1*BSs, -yy*BSs + z1*BSc]; };
+const boardFacing = () => bRot(0,0,1)[2];               // > 0: the front (with the star) faces you
 function boardPose(){
   const u = smoother(span(T_TEXT, T_TEXT+T_SLIDE));
   return {x:CX, y:FG.by0 + (FG.by1-FG.by0)*u, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
 }
 function slotOf(B){
-  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.62, 0, FG.T*B.s/2 + H*.02);
-  return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.66};
+  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(-W/2 + H*1.17, 0, FG.T*B.s/2 + H*.02);   // one star, just below the button
+  return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.38};
 }
 function starPose(C){
   if(t < T_STAR) return null;
@@ -510,7 +512,7 @@ function starPose(C){
 
 /* ---------- the star: a deep, faceted five-pointed star, ray-traced into the grid ---------- */
 const STAR_TRIS = (() => {
-  const v = k => { const a = k*Math.PI/5, r = k%2 ? .42 : 1; return [Math.sin(a)*r, Math.cos(a)*r, 0]; }, out = [];
+  const v = k => { const a = k*Math.PI/5, r = k%2 ? .4 : 1; return [Math.sin(a)*r, Math.cos(a)*r, 0]; }, out = [];
   for(let k=0;k<10;k++){ const a = v(k), b = v(k+1); out.push([[0,0,.34],a,b], [[0,0,-.34],b,a]); }
   return out;
 })();
@@ -521,7 +523,7 @@ function screenRot(yawS, tilt){
 }
 function boardStarRot(spin){                          // star lying on the board, one point toward the button
   const c = Math.cos(spin), s = Math.sin(spin);
-  return p => { const x = p[0]*c - p[1]*s, y = p[0]*s + p[1]*c; return sRot(-y, x, p[2]*1.2); };
+  return p => { const x = p[0]*c - p[1]*s, y = p[0]*s + p[1]*c; return bRot(-y, x, p[2]*1.1); };
 }
 function drawStar(P, rot, col, bright){
   if(!P || P.R < 2) return;
@@ -586,17 +588,22 @@ function drawRays(P, inten){
 }
 function drawStarAll(C){
   const P = starPose(C); if(!P) return;
+  if(t >= T_LAND - .3 && boardFacing() < .1) return;   // the board shows its back: the star is on the other side
   drawRays(P, t < T_RISE ? 1 : t < T_LAND ? .3 : .5*Math.exp(-(t-T_LAND)*2));
   const rot = t < T_DROP ? screenRot(starYaw, .16 + .06*Math.sin(t*.8))
             : boardStarRot(t < T_LAND ? Math.pow(1-span(T_DROP, T_LAND), 2)*6*Math.PI : 0);
-  drawStar(P, rot, STAR_GOLD, t >= T_DROP ? 1.08 : .9 + .12*Math.sin(t*4));
+  drawStar(P, rot, t >= T_DROP ? [1,.93,.42] : STAR_GOLD, t >= T_DROP ? 1.3 : .9 + .12*Math.sin(t*4));
 }
 
-/* ---------- Royal Thai Army shoulder board: a black slab with gold piping and a gold button, ray-traced in 3D ---------- */
+/* ---------- Royal Thai Army shoulder board, ray-traced in 3D ----------
+   front: navy field, gold side bands with fine ribs, a ribbed gold arch round the top and a gold button
+   back: red cloth with a long steel clip */
+const BGOLD = [.92,.62,.2], NAVY = [.24,.32,.9], CLOTH = [.9,.13,.12], STEEL = [.8,.84,.92];
 function drawBoard(B){
   if(B.a <= 0) return;
-  const W = FG.BW*B.s, H = FG.BH*B.s, T = FG.T*B.s, hw = W/2, hh = H/2, xL = -hw+hh, rc = H*.16, bw = H*.15, a = B.a;
-  const btnX = -hw + hh*.98, btnR = H*.2;
+  const W = FG.BW*B.s, H = FG.BH*B.s, T = FG.T*B.s, hw = W/2, hh = H/2, xL = -hw+hh, rc = H*.06, a = B.a;
+  const capW = H*.22, sideW = H*.17, btnX = xL + H*.02, btnR = H*.2;
+  const cx0 = -hw + H*.5, cx1 = hw - H*.12, chw = H*.1;          // the clip on the back
   const sdf = (x,y) => { if(x < xL) return Math.hypot(x-xL, y) - hh;
     const dx = x-(hw-rc), dy = Math.abs(y)-(hh-rc); return dx>0 && dy>0 ? Math.hypot(dx,dy)-rc : Math.max(x-hw, Math.abs(y)-hh); };
   const grad = (x,y) => { const e = 1.5, gx = sdf(x+e,y)-sdf(x-e,y), gy = sdf(x,y+e)-sdf(x,y-e), l = Math.hypot(gx,gy) || 1; return [gx/l, gy/l]; };
@@ -606,36 +613,52 @@ function drawBoard(B){
     X0 = Math.min(X0,v[0]); X1 = Math.max(X1,v[0]); Y0_ = Math.min(Y0_,v[1]); Y1_ = Math.max(Y1_,v[1]); }
   const q0 = Math.max(0, Math.floor(B.x + X0/CW - 1)), q1 = Math.min(COLS-1, Math.ceil(B.x + X1/CW + 1));
   const r0 = Math.max(0, Math.floor(B.y - Y1_/CH - 1)), r1 = Math.min(ROWS-1, Math.ceil(B.y - Y0_/CH + 1));
-  const dir = bInv(0,0,-1);
-  const shade = (n, col, gloss, extra, i) => {          // n: local normal -> lit in view space
-    const v = bRot(n[0],n[1],n[2]), l = Math.hypot(v[0],v[1],v[2]) || 1, nx = v[0]/l, ny = v[1]/l, nz = v[2]/l;
+  const dir = bInv(0,0,-1), front = dir[2] < 0, F = front ? 1 : -1, zf = F*T/2;
+  const dz = Math.abs(dir[2]) < .03 ? (front ? -.03 : .03) : dir[2];
+  const shade = (n, col, gloss, extra, i, dim=1) => {   // n: local normal -> lit in view space
+    const v = bRot(n[0],n[1],n[2]*F), l = Math.hypot(v[0],v[1],v[2]) || 1, nx = v[0]/l, ny = v[1]/l, nz = v[2]/l;
     const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2],0), spec = gloss ? Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2],0),18) : 0;
-    const b = clamp(.24+.6*lam+.85*spec+extra,0,1), k = (.3+.8*b)*a, hl = (spec*.5+extra*.6)*a;
+    const b = clamp((.24+.6*lam+.85*spec+extra)*dim,0,1), k = (.3+.8*b)*a*dim, hl = (spec*.5+extra*.6)*a*dim;
     setCell(i, RAMP.charCodeAt(clamp(Math.floor(b*16),2,16)), Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl), Math.min(1,col[2]*k+hl*.7));
     if(spec > .5) owner[i] = 1;
   };
   for(let r=r0; r<=r1; r++) for(let q=q0; q<=q1; q++){
     const o = bInv((q+.5-B.x)*CW, (B.y-(r+.5))*CH, 0), i = r*COLS+q;
-    const s1 = (T/2 - o[2])/dir[2], x = o[0]+s1*dir[0], y = o[1]+s1*dir[1], d = sdf(x,y);
-    if(d > 0){                                        // missed the top face: maybe the edge of the slab
-      const s2 = (-T/2 - o[2])/dir[2];
-      for(let k=1;k<=6;k++){ const s = s1 + (s2-s1)*k/6, xs = o[0]+s*dir[0], ys = o[1]+s*dir[1];
-        if(sdf(xs,ys) <= 0){ const g = grad(xs,ys); shade([g[0],g[1],0], GOLD, true, 0, i); colr[i*3]*=.75; colr[i*3+1]*=.7; colr[i*3+2]*=.6; break; } }
+    const s1 = (zf - o[2])/dz, x = o[0]+s1*dir[0], y = o[1]+s1*dir[1], d = sdf(x,y);
+    if(d > 0){                                        // missed the face: maybe the edge of the slab
+      const s2 = (-zf - o[2])/dz;
+      for(let k=1;k<=10;k++){ const s = s1 + (s2-s1)*k/10, xs = o[0]+s*dir[0], ys = o[1]+s*dir[1];
+        if(sdf(xs,ys) <= 0){ const g = grad(xs,ys); shade([g[0],g[1],0], BGOLD, true, 0, i, .72); break; } }
       continue;
     }
-    const bd = Math.hypot(x-btnX, y);
-    if(bd < btnR){                                    // domed gold button with an embossed ring
-      const nx = (x-btnX)/btnR, ny = y/btnR, ring = Math.abs(bd/btnR-.62) < .1 ? -.5 : 0;
-      shade([nx*(1+ring), ny*(1+ring), Math.sqrt(Math.max(.05,1-nx*nx-ny*ny))], GOLD, true, 0, i);
-    } else if(d > -bw){                               // gold piping, rounded like a cord, with a twist pattern
-      const g = grad(x,y), s = 1 - 2*(-d/bw), tw = .25*Math.sin((x - y)*.35);
-      const sheen = Math.exp(-Math.pow((x-sweep)/(H*.45),2))*.55;
-      shade([g[0]*s + tw*g[1], g[1]*s - tw*g[0], Math.sqrt(Math.max(0,1-s*s))+.15], GOLD, true, sheen, i);
-    } else {                                          // black wool twill
-      const w = Math.sin((x + y)*.5), sheen = Math.exp(-Math.pow((x-sweep)/(H*1.2),2))*.1;
-      const n = [.12*w, .12*Math.cos((x - y)*.5), 1], v = bRot(n[0],n[1],n[2]);
-      const lam = Math.max((v[0]*L[0]+v[1]*L[1]+v[2]*L[2])/Math.hypot(...v), 0), val = (.13 + .2*lam + sheen)*a;
-      setCell(i, w > .3 ? 47 : w < -.3 ? 92 : 46, val*.8, val*.85, val*1.15);
+    if(front){
+      const bd = Math.hypot(x-btnX, y), sheen = Math.exp(-Math.pow((x-sweep)/(H*.45),2))*.5;
+      if(bd < btnR){                                  // domed gold button with an embossed ring and crest
+        const nx = (x-btnX)/btnR, ny = y/btnR, rr = bd/btnR, ring = Math.abs(rr-.8) < .08 ? -.6 : 0, crest = rr < .5 ? .35*Math.sin(nx*9)*Math.cos(ny*7) : 0;
+        shade([nx*(1+ring)+crest, ny*(1+ring)-crest, Math.sqrt(Math.max(.05,1-nx*nx-ny*ny))], BGOLD, true, .2, i);
+      } else if(x < xL + H*.02 && d > -capW){         // ribbed gold arch: many little cords running across the band
+        const g = grad(x,y), ang = Math.atan2(y, x-xL), s = 1 - 2*(-d/capW), rib = .45*Math.sin(ang*30);
+        shade([g[0]*s*.5 - rib*g[1], g[1]*s*.5 + rib*g[0], 1], BGOLD, true, sheen+.3, i);
+      } else if(Math.abs(y) > hh - sideW){            // gold side bands: fine ribs along the length
+        const k = (hh - Math.abs(y))/sideW, rib = .35*Math.cos(k*Math.PI*7), e = k < .1 ? .7 : 0;
+        shade([0, Math.sign(y)*(rib + e), 1], BGOLD, true, sheen+.3, i);
+      } else {                                        // navy wool twill
+        const w = Math.sin((x + y)*.5), sh = Math.exp(-Math.pow((x-sweep)/(H*1.2),2))*.12;
+        const n = [.12*w, .12*Math.cos((x - y)*.5), 1], v = bRot(n[0],n[1],n[2]);
+        const lam = Math.max((v[0]*L[0]+v[1]*L[1]+v[2]*L[2])/Math.hypot(...v), 0), val = (.42 + .4*lam + sh)*a;
+        setCell(i, w > .3 ? 120 : w < -.3 ? 43 : 61, val*NAVY[0], val*NAVY[1], val*NAVY[2]);
+      }
+    } else {
+      const inClip = (x > cx0 && x < cx1 && Math.abs(y) < chw) || Math.hypot(x-cx0, y) < chw;
+      if(inClip){                                     // steel clip: rounded across, a slot and a hinge at the far end
+        const ny = clamp(y/chw, -1, 1), slot = x > hw - H*1.05 && x < hw - H*.8 && Math.abs(y) < chw*.45, hinge = x > cx1 - H*.14;
+        shade([0, ny*.8, 1], STEEL, true, 0, i, slot ? .35 : hinge ? .75 : 1);
+      } else if(d > -H*.035){                         // dark edge where the front wraps round
+        shade([0,0,1], [.35,.3,.25], false, 0, i, .6);
+      } else {                                        // red cloth with a coarse weave
+        const w = Math.sin(x*.8)*Math.sin(y*.8), shadow = y > chw && y < chw + H*.05 && x > cx0 && x < cx1 ? .55 : 1;
+        shade([.1*Math.cos(x*.8), .1*Math.cos(y*.8), 1], CLOTH, false, 0, i, shadow*(.85 + .15*w));
+      }
     }
   }
 }
