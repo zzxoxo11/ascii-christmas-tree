@@ -435,10 +435,11 @@ function layoutFinale(dpr, vw){
   const uw = COLS*CW, uh = UR*CH;
   FG.mid = UR*.47;
   FG.Rbig = Math.min(uw, uh)*.36;
-  const ext = Math.min(uw*.7, uh*.62);              // the board turns in 3D at about 45 degrees: it needs about the same width and height
-  FG.BH = ext/2.1; FG.BW = FG.BH*2.7; FG.T = FG.BH*.16; FG.ext = ext;
-  FG.by0 = UR*.54; FG.by1 = 1 + ext/2/CH;
   FG.wide = uw > uh*1.15;                          // wide screens: the board goes left, the letter sits on the right
+  // the swinging board needs about 4.1 x 3.7 board-widths of room
+  FG.BH = Math.min(uw*(FG.wide ? .48 : .92)/4.1, uh*(FG.wide ? .85 : .5)/3.7); FG.BW = FG.BH*2.7; FG.T = FG.BH*.16;
+  const ext = FG.ext = FG.BH*3.7;
+  FG.by0 = UR*.54; FG.by1 = 1 + ext/2/CH;
   FG.bx1 = FG.wide ? COLS*.24 : CX; FG.cgX1 = FG.wide ? COLS*.7 : CX;
   if(FG.wide) FG.by1 = UR*.5;
   MASK26 = textMask("2026", "'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif", Math.min(COLS-2, Math.round(78*D)), Math.round(18*D), 1.5);
@@ -532,24 +533,26 @@ function cam(){
   }
   return {sc, cp, sp, baseRow, sr: baseRow - (Y1+.06)*cp*sc/CH};
 }
-// the shoulder board: leaning 45 degrees (button end up-left) and swinging only about the screen's x axis,
-// pinned at its top tip so the top stays still
-let BRc = 1, BRs = 0, BTc = 1, BTs = 0, BYc = 1, BYs = 0, BSc = 1, BSs = 0;
-const TILT0 = Math.PI/4;
+// the shoulder board as a conical pendulum: hung from the tip of its rounded end, its length sweeps a cone round
+// the vertical while its front (the star) always tips upward; going round the far side it shows the red back with the clip.
+// The camera is a little above, so both the front and the back read well as it goes round.
+const CONE = .61, CAMP = .16;                           // a 35 degree cone, seen from a little above
+const BM = new Float32Array(9);                         // columns: where the board's x, y, z axes point on screen
 function setBoardRot(){
-  const ts = Math.max(0, t - T_LAND - .8), tilt = clamp(TILT0 + .5*Math.sin(ts*.9)*Math.min(1, ts) + starDrag*.6, .05, 1.45);   // dragging tips it too
-  BRc = Math.cos(-Math.PI/4); BRs = Math.sin(-Math.PI/4); BTc = Math.cos(tilt); BTs = Math.sin(tilt);
+  const ts = Math.max(0, t - T_LAND - .8), ph = Math.PI/2 + .85*(ts - (1 - Math.exp(-ts))) + starDrag;   // dragging pushes it round
+  const sc = Math.sin(CONE), cc = Math.cos(CONE), cf = Math.cos(ph), sf = Math.sin(ph), cp = Math.cos(CAMP), sp = Math.sin(CAMP);
+  const a = [sc*cf, -cc, sc*sf], n = [cc*cf, sc, cc*sf];                       // down the board, and its front
+  const y = [n[1]*a[2] - n[2]*a[1], n[2]*a[0] - n[0]*a[2], n[0]*a[1] - n[1]*a[0]];
+  [a, y, n].forEach((v, k) => { BM[k*3] = v[0]; BM[k*3+1] = v[1]*cp - v[2]*sp; BM[k*3+2] = v[1]*sp + v[2]*cp; });
 }
-const bRot = (x,y0,z0) => { const y = y0*BSc - z0*BSs, z = y0*BSs + z0*BSc;
-  const x1 = x*BRc - y*BRs, y1 = x*BRs + y*BRc, y2 = y1*BTc - z*BTs, z2 = y1*BTs + z*BTc;
-  return [x1*BYc + z2*BYs, y2, -x1*BYs + z2*BYc]; };
-const bInv = (x,y,z) => { const x1 = x*BYc - z*BYs, z2 = x*BYs + z*BYc, y1 = y*BTc + z2*BTs, z1 = -y*BTs + z2*BTc;
-  const yy = -x1*BRs + y1*BRc; return [x1*BRc + y1*BRs, yy*BSc + z1*BSs, -yy*BSs + z1*BSc]; };
-const boardFacing = () => bRot(0,0,1)[2];               // > 0: the front (with the star) faces you
+const bRot = (x,y,z) => [x*BM[0] + y*BM[3] + z*BM[6], x*BM[1] + y*BM[4] + z*BM[7], x*BM[2] + y*BM[5] + z*BM[8]];
+const bInv = (x,y,z) => [x*BM[0] + y*BM[1] + z*BM[2], x*BM[3] + y*BM[4] + z*BM[5], x*BM[6] + y*BM[7] + z*BM[8]];
+const boardFacing = () => BM[8];                        // > 0: the front (with the star) faces you
 function boardPose(){
   const u = smoother(span(T_TEXT, T_TEXT+T_SLIDE));
-  const pin = FG.BW/2*-BRs*(BTc - Math.cos(TILT0))/CH;     // keep the top tip where it is while the board swings
-  return {x:CX + (FG.bx1-CX)*u, y:FG.by0 + (FG.by1-FG.by0)*u + pin, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
+  const px = CX + (FG.bx1-CX)*u, py = FG.by0 + (FG.by1-FG.by0)*u - FG.ext/2/CH + FG.BH*.55/CH;   // the pivot, near the top of its box
+  const v = bRot(-FG.BW/2, 0, 0);                       // keep the hanging tip on the pivot
+  return {x:px - v[0]/CW, y:py + v[1]/CH, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
 }
 function slotOf(B){
   const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.78, 0, FG.T*B.s/2 + H*.02);     // one star, toward the lower end
@@ -710,12 +713,12 @@ function drawBoard(B){
       const inClip = (x > cx0 && x < cx1 && Math.abs(y) < chw) || Math.hypot(x-cx0, y) < chw;
       if(inClip){                                     // steel clip: rounded across, a slot and a hinge at the far end
         const ny = clamp(y/chw, -1, 1), slot = x > hw - H*1.05 && x < hw - H*.8 && Math.abs(y) < chw*.45, hinge = x > cx1 - H*.14;
-        shade([0, ny*.8, 1], STEEL, true, 0, i, slot ? .35 : hinge ? .75 : 1);
+        shade([0, ny*.8, 1], STEEL, true, .2, i, slot ? .35 : hinge ? .75 : 1);
       } else if(d > -H*.035){                         // dark edge where the front wraps round
         shade([0,0,1], [.35,.3,.25], false, 0, i, .6);
       } else {                                        // red cloth with a coarse weave
         const w = Math.sin(x*.8)*Math.sin(y*.8), shadow = y > chw && y < chw + H*.05 && x > cx0 && x < cx1 ? .55 : 1;
-        shade([.1*Math.cos(x*.8), .1*Math.cos(y*.8), 1], CLOTH, false, 0, i, shadow*(.85 + .15*w));
+        shade([.1*Math.cos(x*.8), .1*Math.cos(y*.8), 1], CLOTH, false, .22, i, shadow*(.85 + .15*w));
       }
     }
   }
