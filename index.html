@@ -968,12 +968,12 @@ function makeSong(ac){
    If a file is missing, a tune synthesised right here plays in its place. */
 const TRACKS = [
   {name:"music/1-all-i-want-for-christmas-is-you", hook:null, keep:70},   // the tree
-  {name:"music/2-the-winner-takes-it-all",          hook:null, keep:50},   // zoom into the star -> shoulder board
-  {name:"music/3-kham-wan",                         hook:null, keep:150},  // the wish
+  {name:"music/2-the-winner-takes-it-all",          hook:null, keep:50},   // zoom into the star -> shoulder board (orchestral version)
+  {name:"music/3-kham-wan",                         hook:null, keep:150},  // the letter (คำหวาน, from โหมโรง)
 ];
 const EXTS = [".mp3", ".m4a", ".aac", ".ogg", ".wav"];
 const XFADE = [1.5, 4.5, 5];            // seconds of crossfade into each scene
-const sceneAt = x => x < T_ZOOM ? 0 : x < T_TEXT ? 1 : 2;
+const sceneAt = x => x < T_ZOOM ? 0 : x < T_ENV ? 1 : 2;   // tree | zoom into the star | the letter
 
 function findHook(buf){
   const sr = buf.sampleRate, A = buf.getChannelData(0), B = buf.numberOfChannels > 1 ? buf.getChannelData(1) : A;
@@ -1005,11 +1005,16 @@ async function loadTrack(i){
       const a = Math.max(0, Math.floor((hook-6)*sr)), b = Math.min(full.length, Math.floor((hook+T.keep)*sr));
       const buf = ac.createBuffer(full.numberOfChannels, b-a, sr);
       for(let c=0;c<full.numberOfChannels;c++) buf.getChannelData(c).set(full.getChannelData(c).subarray(a,b));
-      return {buf, hook:hook - a/sr, end:trimEnd(buf), loop:false};
+      return {buf, hook:hook - a/sr, end:trimEnd(buf), loop:false, gain:levelAt(buf, hook - a/sr)};
     } catch(_){}
   }
   const buf = [makeSong, makeTriumph, makeSweet][i](ac);
-  return {buf, hook:0, end:buf.duration, loop:true};
+  return {buf, hook:0, end:buf.duration, loop:true, gain:levelAt(buf, 0)};
+}
+function levelAt(buf, from){                       // match loudness at the hook, so a change of song never jumps in volume
+  const sr = buf.sampleRate, A = buf.getChannelData(0), a = Math.floor(from*sr), b = Math.min(A.length, a + 12*sr);
+  let s = 0, n = 0; for(let i=a; i<b; i+=8){ s += A[i]*A[i]; n++; }
+  return clamp(.2/Math.sqrt(s/Math.max(1,n) + 1e-9), .35, 2.5);
 }
 
 // stand-in tunes (original chord loops) for when a file is missing
@@ -1050,9 +1055,9 @@ function startVoice(i, fade){
   src.buffer = tr.buf; lp.type = "lowpass"; lp.Q.value = .4;
   src.connect(lp); lp.connect(g); g.connect(master);
   // start a little before the hook, so the hook lands as the old song finishes fading out
-  const off = tr.loop ? 0 : Math.max(0, tr.hook - fade*.6);
+  const off = tr.loop ? 0 : Math.max(0, tr.hook - fade*.75);   // the hook arrives as the new song takes over
   if(tr.loop) src.loop = true;
-  fadeParam(g.gain, 0, 1, fade, true);
+  fadeParam(g.gain, 0, tr.gain, fade, true);
   lp.frequency.setValueAtTime(700, now); lp.frequency.exponentialRampToValueAtTime(20000, now + fade);
   src.start(now, off);
   voices.push({src, lp, g, i, t0:now, off, end:tr.end, loop:tr.loop, done:false});
