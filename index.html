@@ -36,7 +36,23 @@ canvas { -webkit-touch-callout:none; }
 @media (max-height:500px) { #bar { font-size:11px; padding-top:2px; padding-bottom:calc(2px + env(safe-area-inset-bottom, 0px)); flex-wrap:nowrap; align-items:center }
   #stats, #hint { line-height:15px } }
 @media (max-height:500px) and (pointer:coarse) { button { min-height:32px } }
-body.full #bar, body.full #state { display:none; }
+#bar, #state, #exitfull { display:none !important; }
+/* corner menu: one small button top right; tap the screen to fade it out of the way */
+#ui { position:fixed; top:calc(14px + env(safe-area-inset-top, 0px)); right:calc(12px + env(safe-area-inset-right, 0px)); z-index:6; display:flex; flex-direction:column; align-items:flex-end; gap:8px;
+  font:15px/1.3 'IBM Plex Sans Thai', 'Noto Sans Thai', Thonburi, Tahoma, sans-serif; }
+#menuBtn { width:44px; height:44px; border-radius:50%; display:grid; place-items:center; color:var(--gold); background:rgba(10,12,20,.6); border:1px solid rgba(230,179,62,.4);
+  transition:opacity .3s, background .3s, border-color .3s; }
+#menuBtn svg, #menu svg { fill:currentColor; display:block; }
+body.ui-off #menuBtn { opacity:.35; background:transparent; border-color:transparent; }
+#menu { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+#menu[hidden] { display:none; }
+#menu button { display:flex; align-items:center; gap:10px; min-height:44px; padding:8px 14px 8px 12px; border-radius:12px; background:rgba(10,12,20,.78); color:var(--fg);
+  border:1px solid rgba(255,255,255,.08); font:inherit; animation:drop .18s ease-out both; }
+#menu button svg { color:var(--gold); }
+#menu button:hover, #menu button:focus-visible { border-color:rgba(230,179,62,.6); color:#fff; }
+#menu button:nth-child(2) { animation-delay:.03s } #menu button:nth-child(3) { animation-delay:.06s } #menu button:nth-child(4) { animation-delay:.09s }
+@keyframes drop { from { opacity:0; transform:translateY(-6px) } }
+@media (prefers-reduced-motion:reduce) { #menu button { animation:none } #menuBtn { transition:none } }
 #exitfull { position:fixed; top:calc(8px + env(safe-area-inset-top, 0px)); right:10px; z-index:4; width:44px; height:44px; border-radius:50%;
   background:rgba(15,18,32,.55); color:#b0a8c4; font-size:20px; line-height:44px; text-align:center; opacity:.55; }
 #exitfull:hover, #exitfull:focus-visible { opacity:1; color:var(--gold); }
@@ -46,7 +62,7 @@ body:not(.full) #exitfull { display:none; }
 #shot img { max-width:100%; max-height:80%; border:1px solid var(--line); }
 #shot p { margin:0; color:var(--fg); text-align:center; }
 /* sound hint: only while the browser holds sound back until the first touch */
-#sound { position:fixed; top:calc(10px + env(safe-area-inset-top, 0px)); left:14px; z-index:4; padding:3px 10px; border:1px solid #6b5524; border-radius:999px;
+#sound { position:fixed; top:calc(18px + env(safe-area-inset-top, 0px)); left:14px; z-index:4; padding:3px 10px; border:1px solid #6b5524; border-radius:999px;
   background:rgba(15,18,32,.85); color:var(--gold); font:13px/1.5 'Noto Sans Thai', Sarabun, Thonburi, Tahoma, sans-serif; pointer-events:none; }
 #sound[hidden] { display:none; }
 @media (prefers-reduced-motion:no-preference) { #sound { animation:blink 1.6s steps(2, jump-none) infinite } }
@@ -67,6 +83,15 @@ body:not(.full) #exitfull { display:none; }
   </div>
 </div>
 <button id="exitfull" type="button" aria-label="ออกจากเต็มจอ">✕</button>
+<div id="ui">
+  <button id="menuBtn" type="button" aria-label="เมนู" aria-expanded="false" aria-controls="menu"><svg width="22" height="22" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128ZM128,72a12,12,0,1,0-12-12A12,12,0,0,0,128,72Zm0,112a12,12,0,1,0,12,12A12,12,0,0,0,128,184Z"/></svg></button>
+  <div id="menu" hidden>
+    <button type="button" data-a="music"><svg width="22" height="22" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M212.92,17.69a8,8,0,0,0-6.86-1.45l-128,32A8,8,0,0,0,72,56V166.08A36,36,0,1,0,88,196V110.25l112-28v51.83A36,36,0,1,0,216,164V24A8,8,0,0,0,212.92,17.69ZM52,216a20,20,0,1,1,20-20A20,20,0,0,1,52,216ZM88,93.75V62.25l112-28v31.5ZM180,184a20,20,0,1,1,20-20A20,20,0,0,1,180,184Z"/></svg><span id="musicLabel">ปิดเพลง</span></button>
+    <button type="button" data-a="replay"><svg width="22" height="22" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z"/></svg><span>เริ่มใหม่</span></button>
+    <button type="button" data-a="full"><svg width="22" height="22" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M216,48V88a8,8,0,0,1-16,0V56H168a8,8,0,0,1,0-16h40A8,8,0,0,1,216,48ZM88,200H56V168a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H88a8,8,0,0,0,0-16Zm120-40a8,8,0,0,0-8,8v32H168a8,8,0,0,0,0,16h40a8,8,0,0,0,8-8V168A8,8,0,0,0,208,160ZM88,40H48a8,8,0,0,0-8,8V88a8,8,0,0,0,16,0V56H88a8,8,0,0,0,0-16Z"/></svg><span id="fullLabel">เต็มจอ</span></button>
+    <button type="button" data-a="shot"><svg width="22" height="22" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path d="M208,56H180.28L166.65,35.56A8,8,0,0,0,160,32H96a8,8,0,0,0-6.65,3.56L75.71,56H48A24,24,0,0,0,24,80V192a24,24,0,0,0,24,24H208a24,24,0,0,0,24-24V80A24,24,0,0,0,208,56Zm8,136a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8H80a8,8,0,0,0,6.66-3.56L100.28,48h55.43l13.63,20.44A8,8,0,0,0,176,72h32a8,8,0,0,1,8,8ZM128,88a44,44,0,1,0,44,44A44.05,44.05,0,0,0,128,88Zm0,72a28,28,0,1,1,28-28A28,28,0,0,1,128,160Z"/></svg><span>บันทึกภาพ</span></button>
+  </div>
+</div>
 <div id="sound" hidden>♪ แตะจอเพื่อเปิดเสียง</div>
 <div id="shot" hidden>
   <img id="shotimg" alt="ภาพต้นคริสต์มาสที่บันทึก">
@@ -919,7 +944,7 @@ function draw(){
 
 /* ---------- touch / mouse ---------- */
 const touches = new Map();
-let pinch = 0, lastTap = 0, downAt = null, lastMove = 0;
+let uiTap = 0, pinch = 0, lastTap = 0, downAt = null, lastMove = 0;
 const zoomBy = f => { if(t < T_ZOOM) scale = clamp(scale*f, 160*D, 520*D); else vz = clamp(vz*f, .6, 4); };
 const spread = () => { const [a,b] = [...touches.values()]; return Math.hypot(a.x-b.x, a.y-b.y); };
 const onShark = e => { const r = canvas.getBoundingClientRect(), x = (e.clientX-r.left)*DPR, y = (e.clientY-r.top)*DPR;
@@ -952,7 +977,7 @@ const release = e => {
     const now = performance.now();
     if(now - lastMove > 100) yawVel = 0;
     if(e.type==="pointerup" && downAt && now-downAt.time<250 && Math.hypot(e.clientX-downAt.x, e.clientY-downAt.y)<10){
-      if(now - lastTap < 350){ resetView(); lastTap = 0; } else lastTap = now;
+      if(now - lastTap < 350){ resetView(); lastTap = 0; clearTimeout(uiTap); } else { lastTap = now; clearTimeout(uiTap); uiTap = setTimeout(tapScene, 300); }
     }
   }
 };
@@ -1101,7 +1126,7 @@ function musicTick(){
   const v = voices.find(v => !v.done && v.i === scene);   // near the end of the excerpt: crossfade back to the hook
   if(v && !v.loop && v.off + ac.currentTime - v.t0 > v.end - 4.5) goScene(scene, 3.5, 4);
 }
-const labelMusic = () => { musicBtn.textContent = musicOn ? "M music ♪" : "M music"; };
+const labelMusic = () => { musicBtn.textContent = musicOn ? "M music ♪" : "M music"; const m = document.getElementById("musicLabel"); if(m) m.textContent = musicOn ? "ปิดเพลง" : "เปิดเพลง"; };
 const quiet = p => { if(p && p.catch) p.catch(() => {}); };
 // the hint shows only while the browser holds the sound back until the first touch
 const showHint = () => { soundHint.hidden = !ac || !musicOn || paused || document.hidden || live(); };
@@ -1217,6 +1242,16 @@ function setFull(on){
 const onFsChange = () => { if(!fsEl() && document.body.classList.contains("full")) setFull(false); };
 document.addEventListener("fullscreenchange", onFsChange); document.addEventListener("webkitfullscreenchange", onFsChange);
 document.getElementById("full").addEventListener("click", () => setFull(true));
+// the corner menu
+const menuBtn = document.getElementById("menuBtn"), menu = document.getElementById("menu");
+const isFull = () => document.body.classList.contains("full");
+function openMenu(on){ menu.hidden = !on; menuBtn.setAttribute("aria-expanded", on); if(on) document.body.classList.remove("ui-off");
+  document.getElementById("fullLabel").textContent = isFull() ? "ออกจากเต็มจอ" : "เต็มจอ"; }
+function tapScene(){ if(!menu.hidden) openMenu(false); else document.body.classList.toggle("ui-off"); }
+menuBtn.addEventListener("click", () => openMenu(menu.hidden));
+menu.addEventListener("click", e => { const b = e.target.closest("button"); if(!b) return; const a = b.dataset.a;
+  if(a === "music") musicBtn.click(); else if(a === "replay") replay(); else if(a === "full") setFull(!isFull()); else if(a === "shot") document.getElementById("snap").click();
+  openMenu(false); });
 document.getElementById("exitfull").addEventListener("click", () => setFull(false));
 document.addEventListener("visibilitychange", syncAudio);
 window.addEventListener("keydown", e => {
