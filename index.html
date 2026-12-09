@@ -3,6 +3,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Charm:wght@400;700&display=swap">
 <meta name="theme-color" content="#080a12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,6 +13,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ASCII Christmas Tree</title>
+<meta name="claude:search" content="An animated ASCII-art Christmas tree that grows and lights up, then zooms into its star while the 17 Royal Thai Army branch insignia, drawn in letters, drop in and circle it in 3D; the star falls onto an army shoulder board with fireworks, and the insignia return to circle the board, passing behind it. Drag to turn things, pinch or scroll to zoom, tap an insignia to see its name. 8-bit chiptune music and sound effects.">
 <style>
 /* single night look: full-screen canvas, three thumb-sized buttons at the bottom */
 :root { --bg:#080a12; --fg:#e6e2f0; --dim:#8a90a8; --gold:#ffc45a; --line:#2a3048; color-scheme: dark }
@@ -32,10 +36,21 @@ canvas { -webkit-touch-callout:none; }
 @media (max-height:500px) { #bar { font-size:11px; padding-top:2px; padding-bottom:calc(2px + env(safe-area-inset-bottom, 0px)); flex-wrap:nowrap; align-items:center }
   #stats, #hint { line-height:15px } }
 @media (max-height:500px) and (pointer:coarse) { button { min-height:32px } }
+body.full #bar, body.full #state { display:none; }
+#exitfull { position:fixed; top:calc(8px + env(safe-area-inset-top, 0px)); right:10px; z-index:4; width:44px; height:44px; border-radius:50%;
+  background:rgba(15,18,32,.55); color:#b0a8c4; font-size:20px; line-height:44px; text-align:center; opacity:.55; }
+#exitfull:hover, #exitfull:focus-visible { opacity:1; color:var(--gold); }
+body:not(.full) #exitfull { display:none; }
 #state { position:fixed; top:calc(10px + env(safe-area-inset-top, 0px)); right:14px; color:var(--gold); pointer-events:none; }
 #shot { position:fixed; inset:0; background:rgba(0,0,0,.92); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; }
 #shot img { max-width:100%; max-height:80%; border:1px solid var(--line); }
 #shot p { margin:0; color:var(--fg); text-align:center; }
+/* sound hint: only while the browser holds sound back until the first touch */
+#sound { position:fixed; top:calc(10px + env(safe-area-inset-top, 0px)); left:14px; z-index:4; padding:3px 10px; border:1px solid #6b5524; border-radius:999px;
+  background:rgba(15,18,32,.85); color:var(--gold); font:13px/1.5 'Noto Sans Thai', Sarabun, Thonburi, Tahoma, sans-serif; pointer-events:none; }
+#sound[hidden] { display:none; }
+@media (prefers-reduced-motion:no-preference) { #sound { animation:blink 1.6s steps(2, jump-none) infinite } }
+@keyframes blink { 50% { opacity:.45 } }
 </style>
 <canvas id="c" aria-label="ต้นคริสต์มาสตัวอักษร ASCII หมุนได้"></canvas>
 <div id="state">● t 00.00s</div>
@@ -48,8 +63,11 @@ canvas { -webkit-touch-callout:none; }
     <button id="replay" type="button">R restart</button>
     <button id="music" type="button">M music</button>
     <button id="snap" type="button">S shot</button>
+    <button id="full" type="button">F full</button>
   </div>
 </div>
+<button id="exitfull" type="button" aria-label="ออกจากเต็มจอ">✕</button>
+<div id="sound" hidden>♪ แตะจอเพื่อเปิดเสียง</div>
 <div id="shot" hidden>
   <img id="shotimg" alt="ภาพต้นคริสต์มาสที่บันทึก">
   <p>กดค้าง (หรือคลิกขวา) ที่ภาพเพื่อบันทึก</p>
@@ -58,9 +76,12 @@ canvas { -webkit-touch-callout:none; }
 <script>
 (() => {
 "use strict";
-const TAU = Math.PI * 2, CW = 9, CH = 14, SCALE = 300, PITCH = 0.18, SPIN = Math.PI / 10;
+const TAU = Math.PI * 2, CW = 9, CH = 14, D = 1.4, SCALE = 300*D, PITCH = 0.18, SPIN = Math.PI / 10;
 const Y0 = 0.22, Y1 = 1.95;
-const T_GROW=[0.8,6.5], T_GARLAND=[6.5,8.5], T_BAUBLE=[8.5,10.5], T_LIGHTS=[10,12], T_GIFTS=[11,13], T_STAR=13, T_MSG=14;
+const T_GROW=[0.8,6.5], T_GARLAND=[6.5,8.5], T_BAUBLE=[8.5,10.5], T_LIGHTS=[10,12], T_GIFTS=[11,13], T_STAR=13, T_MSG=14, T_2026=14.6;
+// finale: zoom into the star -> the star alone, spinning -> it falls onto a Royal Thai Army shoulder board
+//         -> CONGRATULATIONS + fireworks -> the board slides up and the wish types out underneath
+const T_ZOOM=21, T_SPIN=26, T_RISE=29, T_DROP=30, T_LAND=32, T_CONG=33, T_TEXT=36.5, T_SLIDE=1.5, T_ENV=37.8, T_OPEN=40.4, T_WRITE=42.4;
 const RAMP = " .,:;-~=+vxX%&#W@", LIGHT_CHARS = "oO*@";
 const GREEN=[.15,.62,.28], RED=[.92,.12,.15], GOLD=[1,.78,.25], SILVER=[.82,.85,.92], WHITE=[.95,.97,1],
       BROWN=[.45,.27,.12], BLUE=[.22,.38,.95], WARM=[1,.85,.45],
@@ -84,13 +105,13 @@ function add(x,y,z,nx,ny,nz,col,kind,t0,phase=0,fall=0,bonus=0){
   pts.push([x,y,z,nx/l,ny/l,nz/l,col[0],col[1],col[2],kind,t0,phase,fall,bonus]);
 }
 // trunk
-for(let i=0;i<1500;i++){ const a=rnd()*TAU, y=rnd()*(Y0+.25), k=.8+.3*rnd();
+for(let i=0;i<1500*D*D;i++){ const a=rnd()*TAU, y=rnd()*(Y0+.25), k=.8+.3*rnd();
   add(Math.cos(a)*.07,y,Math.sin(a)*.07, Math.cos(a),0,Math.sin(a), BROWN.map(v=>v*k), DIFFUSE, .4+y); }
 // needles: whorls of drooping branches
 for(let i=0;i<26;i++){
   const yy = Y0+.02 + (Y1-.06-Y0-.02)*i/25, u=(yy-Y0)/(Y1-Y0), R=envelope(yy)+.05, nb=Math.floor(6+12*(1-u));
   for(let b=0;b<nb;b++){
-    const a = TAU*(b+.5*rnd())/nb + i*.77, L=R*uni(.85,1.08), n=Math.floor(25+270*L), dx=Math.cos(a), dz=Math.sin(a);
+    const a = TAU*(b+.5*rnd())/nb + i*.77, L=R*uni(.85,1.08), n=Math.floor((25+270*L)*D*D), dx=Math.cos(a), dz=Math.sin(a);
     for(let j=0;j<n;j++){
       const s=Math.pow(rnd(),.65), sp=(.025+.09*s)*gauss(), sl=s*L;
       const x=dx*sl - dz*sp, z=dz*sl + dx*sp, y=yy+.06*sl-.20*sl*sl+.012*gauss();
@@ -101,13 +122,14 @@ for(let i=0;i<26;i++){
   }
 }
 // garland
-for(let i=0;i<2600;i++){
-  const u=i/2599, yg=Y0+.15+(Y1-Y0-.45)*u, a=TAU*3.6*u+.9, sw=-.07*Math.abs(Math.sin(a*2.5)), r=envelope(yg)+.07;
+const NG = Math.round(2600*D);
+for(let i=0;i<NG;i++){
+  const u=i/(NG-1), yg=Y0+.15+(Y1-Y0-.45)*u, a=TAU*3.6*u+.9, sw=-.07*Math.abs(Math.sin(a*2.5)), r=envelope(yg)+.07;
   for(let k=0;k<4;k++) add(Math.cos(a)*r+.016*gauss(), yg+sw+.016*gauss(), Math.sin(a)*r+.016*gauss(),
     Math.cos(a)+.6*gauss(), .3+.6*gauss(), Math.sin(a)+.6*gauss(), GOLD, SHINY, T_GARLAND[0]+u*(T_GARLAND[1]-T_GARLAND[0]), 0,0,.02);
 }
 // baubles
-const ball = sphere(160);
+const ball = sphere(Math.round(160*D*D));
 for(let k=0;k<52;k++){
   const yb=uni(Y0+.08,Y1-.2), a=rnd()*TAU, rb=envelope(yb)*.95+.04, rad=uni(.035,.05), p=rnd();
   const col = p<.6?RED:p<.85?GOLD:SILVER, t0=T_BAUBLE[0]+(yb-Y0)/(Y1-Y0)*2+.3*rnd();
@@ -122,14 +144,14 @@ for(let i=0;i<170;i++){
   add(Math.cos(a)*r, y-.02, Math.sin(a)*r, Math.cos(a),.3,Math.sin(a), col, LIGHT, t0, rnd()*TAU, 0, .05);
 }
 // presents
-const loop = sphere(80);
+const loop = sphere(Math.round(80*D*D));
 [[.3,1.02,.30,.24,.28,.4,RED,GOLD],[1.5,1.08,.26,.30,.26,1,GOLD,RED],[2.6,1.0,.34,.18,.26,1,GREEN,RED],
  [3.7,1.08,.24,.26,.24,.3,BLUE,GOLD],[4.7,1.02,.30,.22,.30,.1,WHITE,RED],[5.6,1.10,.22,.30,.22,.7,RED,WHITE]]
 .forEach(([ang,dist,w,h,d,rot,body,rib],g) => {
   const areas=[w*d,h*d,h*d,h*w,h*w], total=areas.reduce((a,b)=>a+b), cr=Math.cos(rot), sr=Math.sin(rot);
   const ox=Math.cos(ang)*dist, oz=Math.sin(ang)*dist, t0=T_GIFTS[0]+2*g/6;
   const put=(lx,ly,lz,nx,ny,nz,col)=>add(lx*cr+lz*sr+ox, ly, -lx*sr+lz*cr+oz, nx*cr+nz*sr, ny, -nx*sr+nz*cr, col, SHINY, t0, 0, 1.6, .01);
-  const m=Math.floor(5000*total);
+  const m=Math.floor(5000*D*D*total);
   for(let i=0;i<m;i++){
     let pick=rnd()*total, f=0; while(f<4 && pick>areas[f]){ pick-=areas[f]; f++; }
     const a=rnd()-.5, b=rnd()-.5;
@@ -155,29 +177,32 @@ function layout(){
   const vw = canvas.clientWidth || 360, vh = canvas.clientHeight || 640;
   const bar = document.getElementById("bar").offsetHeight + 4;
   const usable = Math.max(vh - bar, 200);
-  // the tree + message need about 82 x 62 cells
-  const k = Math.min(vw/(82*CW), usable/(62*CH));
+  // the tree + message need about 82 x 62 cells (times D for the finer grid)
+  const k = Math.min(vw/(82*D*CW), usable/(62*D*CH));
   cssCell = k;
   canvas.width = Math.round(vw*dpr); canvas.height = Math.round(vh*dpr);
   cellW = CW*k*dpr; cellH = CH*k*dpr;
   COLS = Math.ceil(vw/(CW*k)); ROWS = Math.ceil(vh/(CH*k));
-  CX = COLS/2; TOP = Math.max(0, Math.floor((usable/(CH*k) - 62)/2));
+  CX = COLS/2; TOP = Math.max(0, Math.floor((usable/(CH*k) - 62*D)/2)); UR = usable/(CH*k);
   const N = COLS*ROWS;
-  chars = new Uint8Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3);
+  chars = new Uint16Array(N); colr = new Float32Array(N*3); depthBuf = new Float32Array(N); owner = new Int8Array(N); glow = new Float32Array(N*3); starMask = new Uint8Array(N);
   atlas = new Map();
-  const r = mulberry(11), count = Math.min(900, Math.round(N*.06));
+  const r = mulberry(11), count = Math.min(1700, Math.round(N*.05));
   snow = Array.from({length:count}, () => ({x:r()*COLS, y:r()*ROWS, v:1.5+r()*3.5, p:r()*TAU,
     c:"++++..*".charCodeAt(Math.floor(r()*7)), b:.35+r()*.65, front:r()<.12}));
+  layoutFinale(dpr, vw);
 }
-function glyph(code, key, r,g,b){
-  const id = code*4096 + key; let s = atlas.get(id);
+function glyph(code, key, r,g,b, half=0){
+  const id = (code*4096 + key)*2 + half; let s = atlas.get(id);
   if(!s){
-    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(cellW)); s.height = Math.max(1,Math.ceil(cellH));
+    if(atlas.size > 9000) atlas.clear();
+    const hw = half ? cellW/2 : cellW, hh = half ? cellH/2 : cellH;
+    s = document.createElement("canvas"); s.width = Math.max(1,Math.ceil(hw)); s.height = Math.max(1,Math.ceil(hh));
     const c = s.getContext("2d");
-    c.font = "bold " + (15/14*cellH).toFixed(2) + "px Consolas, Menlo, 'DejaVu Sans Mono', monospace";
+    c.font = "bold " + (15/14*hh).toFixed(2) + "px Consolas, Menlo, 'DejaVu Sans Mono', monospace";
     c.textAlign = "center"; c.textBaseline = "middle";
     c.fillStyle = `rgb(${r*17},${g*17},${b*17})`;
-    c.fillText(String.fromCharCode(code), s.width/2, s.height/2);
+    c.fillText(String.fromCharCode(code), s.width/2, hh/2);
     atlas.set(id, s);
   }
   return s;
@@ -187,17 +212,616 @@ function glyph(code, key, r,g,b){
 let t = 0, yaw = 0, yawVel = SPIN, pitch = PITCH, scale = SCALE, paused = false;
 const L = (()=>{ const v=[-.45,.55,.7], l=Math.hypot(...v); return v.map(a=>a/l); })();
 const HV = (()=>{ const v=[L[0],L[1],L[2]+1], l=Math.hypot(...v); return v.map(a=>a/l); })();
-const MSG_FULL = "M E R R Y   C H R I S T M A S   2 0 2 6";
-const MSG_LINES_NARROW = ["M E R R Y", "C H R I S T M A S", "2 0 2 6"];
-const resetView = () => { yaw = 0; yawVel = SPIN; pitch = PITCH; scale = SCALE; };
+let vz = 1, ringDrag = 0;
+const vzoom = () => t >= T_ZOOM ? vz : 1;
+const resetView = () => { yaw = 0; yawVel = SPIN; pitch = PITCH; scale = SCALE; vz = 1; };
+
+
+const smooth = x => { x = clamp(x,0,1); return x*x*(3-2*x); };
+const smoother = x => { x = clamp(x,0,1); return x*x*x*(x*(x*6-15)+10); };
+const span = (a,b) => clamp((t-a)/(b-a),0,1);
+const R_ = (a,b) => a + (b-a)*Math.random();
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const STAR_GOLD = [1,.86,.18];
+let starYaw = 0, starDrag = 0;
+
+/* ---------- pixel lettering: every letter is built from little 3D blocks ---------- */
+const FONT5 = {
+  A:[".###.","#...#","#...#","#####","#...#","#...#","#...#"], C:[".###.","#...#","#....","#....","#....","#...#",".###."],
+  D:["####.","#...#","#...#","#...#","#...#","#...#","####."], G:[".###.","#...#","#....","#.###","#...#","#...#",".###."],
+  I:[".###.","..#..","..#..","..#..","..#..","..#..",".###."], L:["#....","#....","#....","#....","#....","#....","#####"],
+  N:["#...#","##..#","#.#.#","#..##","#...#","#...#","#...#"], O:[".###.","#...#","#...#","#...#","#...#","#...#",".###."],
+  R:["####.","#...#","#...#","####.","#.#..","#..#.","#...#"], S:[".####","#....","#....",".###.","....#","....#","####."],
+  T:["#####","..#..","..#..","..#..","..#..","..#..","..#.."], U:["#...#","#...#","#...#","#...#","#...#","#...#",".###."],
+  "0":[".###.","#...#","#..##","#.#.#","##..#","#...#",".###."], "2":[".###.","#...#","....#","...#.","..#..",".#...","#####"],
+  "6":["..##.",".#...","#....","####.","#...#","#...#",".###."], "!":["..#..","..#..","..#..","..#..","..#..",".....","..#.."],
+  " ":[".....",".....",".....",".....",".....",".....","....."]
+};
+function bitsFont(text){
+  const w = text.length*6-1, h = 7, bits = new Uint8Array(w*h);
+  [...text].forEach((ch,i) => { const g = FONT5[ch]; if(g) for(let y=0;y<7;y++) for(let x=0;x<5;x++) if(g[y][x]==="#") bits[y*w+i*6+x] = 1; });
+  return {w, h, bits, cuts:[...text].map((_,i) => i*6).concat(w)};
+}
+function bitsText(text, px, weight){               // Thai (or anything): drawn small, then snapped to whole pixels
+  const c = document.createElement("canvas").getContext("2d", {willReadFrequently:true}), font = `${weight} ${px}px ${THAI_FONT}`;
+  c.font = font;
+  const w = Math.ceil(c.measureText(text).width)+2, h = Math.ceil(px*1.75);
+  c.canvas.width = w; c.canvas.height = h; c.font = font; c.fillStyle = "#fff"; c.fillText(text, 1, Math.round(px*1.25));
+  const d = c.getImageData(0,0,w,h).data, bits = new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++) bits[i] = d[i*4+3] > 115 ? 1 : 0;
+  const cuts = []; let acc = "";
+  for(const g of graphemes(text)){ cuts.push(Math.round(c.measureText(acc).width)+1); acc += g; }
+  cuts.push(w);
+  return {w, h, bits, cuts};
+}
+const rgb = (c, k=1, add=0) => `rgb(${Math.round(clamp(c[0]*k+add,0,1)*255)},${Math.round(clamp(c[1]*k+add,0,1)*255)},${Math.round(clamp(c[2]*k+add,0,1)*255)})`;
+function pixelArt(m, B, colorAt, depth){
+  const cv = document.createElement("canvas"); cv.width = m.w*B + depth + 1; cv.height = m.h*B + depth + 1;
+  const c = cv.getContext("2d"), on = (x,y) => x>=0 && y>=0 && x<m.w && y<m.h && m.bits[y*m.w+x];
+  if(depth > 0){                                      // solid extrusion falling away to the lower right, darker as it goes back
+    const sil = document.createElement("canvas"); sil.width = m.w*B; sil.height = m.h*B; const s = sil.getContext("2d");
+    for(let y=0;y<m.h;y++) for(let x=0;x<m.w;x++) if(on(x,y)){ s.fillStyle = rgb(colorAt(x,y), .42); s.fillRect(x*B,y*B,B,B); }
+    for(let k=depth;k>=1;k--){ c.globalAlpha = .55 + .45*(1-k/depth); c.drawImage(sil, k, k); }
+    c.globalAlpha = 1;
+  }
+  const e = Math.max(1, Math.round(B*.22));
+  for(let y=0;y<m.h;y++) for(let x=0;x<m.w;x++){
+    if(!on(x,y)) continue;
+    const col = colorAt(x,y), X = x*B, Y = y*B;
+    c.fillStyle = rgb(col); c.fillRect(X,Y,B,B);
+    if(B >= 3){ c.fillStyle = "rgba(0,0,0,.18)"; c.fillRect(X, Y+B-1, B, 1); c.fillRect(X+B-1, Y, 1, B); }   // tile seams
+    if(!on(x,y-1)){ c.fillStyle = rgb(col,.7,.38); c.fillRect(X,Y,B,e); }                                   // bevel: lit top/left,
+    if(!on(x-1,y)){ c.fillStyle = rgb(col,.85,.2); c.fillRect(X,Y,e,B); }                                     // shaded bottom/right
+    if(!on(x,y+1)){ c.fillStyle = rgb(col,.58); c.fillRect(X,Y+B-e,B,e); }
+    if(!on(x+1,y)){ c.fillStyle = rgb(col,.7); c.fillRect(X+B-e,Y,e,B); }
+  }
+  cv.B = B; cv.cuts = m.cuts;
+  return cv;
+}
+function drawArt(art, x, y, alpha, shine, clipW, clipX=0){   // shine: position of a light band sweeping across (0..1.4)
+  if(!art || alpha <= 0) return;
+  const x0 = Math.max(0, Math.floor(clipX)), x1 = clipW == null ? art.width : Math.min(art.width, Math.ceil(clipX + clipW));
+  if(x1 <= x0) return;
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(art, x0, 0, x1-x0, art.height, x+x0, y, x1-x0, art.height);
+  if(shine != null){
+    const bw = Math.max(8, art.width*.09), sx = Math.round(shine*(art.width+bw*2) - bw*2), a0 = Math.max(x0, sx), a1 = Math.min(x1, sx+bw);
+    if(a1 > a0){ ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.min(1,alpha)*.5;
+      ctx.drawImage(art, a0, 0, a1-a0, art.height, x+a0, y, a1-a0, art.height); ctx.globalCompositeOperation = "source-over"; }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function textMask(text, family, maxCols, maxRows, stretch){
+  const cv = document.createElement("canvas"), c = cv.getContext("2d", {willReadFrequently:true});
+  c.font = `900 100px ${family}`;
+  const m = c.measureText(text), asc = m.actualBoundingBoxAscent || 72, desc = m.actualBoundingBoxDescent || 2, h100 = asc+desc;
+  let f = maxCols*CW*.96/m.width*100;
+  const sy = clamp(maxRows*CH*.9/(h100*f/100), 1, stretch);          // tall, condensed letters read better in a cell grid
+  if(h100*f/100*sy > maxRows*CH*.9) f = maxRows*CH*.9/(h100/100*sy);
+  const tw = m.width*f/100, th = h100*f/100*sy;
+  const cols = Math.max(1, Math.ceil(tw/CW)+2), rows = Math.max(1, Math.ceil(th/CH)+1);
+  cv.width = cols*CW; cv.height = rows*CH;
+  c.font = `900 ${f.toFixed(2)}px ${family}`; c.fillStyle = "#fff"; c.textBaseline = "alphabetic";
+  c.setTransform(1,0,0,sy,(cv.width-tw)/2,(cv.height-th)/2 + asc*f/100*sy);
+  c.fillText(text, 0, 0);
+  const d = c.getImageData(0,0,cv.width,cv.height).data, cov = new Float32Array(cols*rows), lit = new Float32Array(cols*rows);
+  for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){
+    let s = 0, n = 0;
+    for(let y=r*CH; y<(r+1)*CH; y+=2) for(let x=q*CW; x<(q+1)*CW; x+=2){ s += d[(y*cv.width+x)*4+3]; n++; }
+    cov[r*cols+q] = s/(n*255);
+  }
+  const at = (q,r) => q<0||r<0||q>=cols||r>=rows ? 0 : cov[r*cols+q];
+  for(let r=0;r<rows;r++) for(let q=0;q<cols;q++){          // emboss: light from the upper left
+    const dx = (at(q+1,r)-at(q-1,r))/2, dy = (at(q,r-1)-at(q,r+1))/2;
+    lit[r*cols+q] = clamp(.55 + (dx*L[0] + dy*L[1])*-1.6, .15, 1);
+  }
+  return {cols, rows, cov, lit};
+}
+
+
+function draw2026(){
+  if(t < T_2026 || !MASK26) return;
+  const m = MASK26, a = smooth(span(T_2026, T_2026+1.8));
+  const c0 = Math.round(CX - m.cols/2), r0 = Math.round(TOP + 23*D - m.rows/2 + (1-a)*6*D);   // rises up from behind the tree
+  for(let r=0;r<m.rows;r++){ const rr = r0+r; if(rr<0||rr>=ROWS) continue; const u = r/m.rows;
+    for(let q=0;q<m.cols;q++){ const cc = c0+q, j = r*m.cols+q, cv = m.cov[j]; if(cc<0||cc>=COLS||cv<.07) continue;
+      const b = clamp(cv*(.4+.6*m.lit[j]),0,1), k = .55*b*a*(.8+.2*Math.sin(t*2.2-q*.22+r*.3));
+      setCell(rr*COLS+cc, RAMP.charCodeAt(clamp(Math.floor(b*(RAMP.length-1)),2,RAMP.length-1)), k, k*(.78-.45*u), k*(.26-.1*u));
+    } }
+}
+function drawCongrats(){                          // on its own half-size letter grid, behind everything in the main grid
+  if(t < T_CONG || !MASKCG) return;
+  const m = MASKCG, cgY = FG.cg0 + (FG.cg1-FG.cg0)*boardPose().u, a = span(T_CONG, T_CONG+1.3);
+  const cgX = CX + (FG.cgX1-CX)*boardPose().u, c0 = Math.round(cgX*2 - m.cols/2), r0 = Math.round(cgY*2 - m.rows/2), sw = cellW/2, sh_ = cellH/2;
+  const sweep = ((t-T_CONG)*56) % (m.cols+80) - 40, CHS = "+*#%@";
+  for(let r=0;r<m.rows;r++){ const u = r/m.rows;
+    for(let q=0;q<m.cols;q++){ const j = r*m.cols+q, cv = m.cov[j]; if(cv < .3) continue;
+      const d = Math.abs(q-m.cols/2)/(m.cols/2), rv = clamp((a*1.35-d)/.35,0,1); if(rv <= 0) continue;
+      const sh = Math.exp(-Math.pow((q-sweep)/9,2)), b = m.lit[j];
+      const k = (.6+.45*b)*rv + sh*.45 + (1-rv)*.8;
+      const R = Math.min(1,k), G = Math.min(1,k*(.86-.2*u)+sh*.2), Bl = Math.min(1,k*(.42-.25*u)+sh*.45);
+      const ri = (R*15+.5)|0, gi = (G*15+.5)|0, bi = (Bl*15+.5)|0;
+      ctx.drawImage(glyph(CHS.charCodeAt(clamp(Math.floor(b*5),0,4)), ri*256+gi*16+bi, ri,gi,bi, 1), Math.round((c0+q)*sw), Math.round((r0+r)*sh_));
+    } }
+}
+
+
+/* ---------- the Thai texts ---------- */
+const WISH = ["ขอแสดงความยินดี|กับพี่ๆ |นายทหารใหม่|ทุกท่านครับ",
+              "ขอให้พี่ทุกท่าน |จบลงไปลงหน่วย|ได้อย่างราบรื่น",
+              "ประสบผลสำเร็จ|ในหน้าที่การงานครับ",
+              "และขอให้โชคดี|กับทางที่เลือกครับ"];
+const SIGN = "- จากน้องพี่ 63";
+const THAI_FONT = "'Noto Sans Thai', 'Sarabun', 'Leelawadee UI', Thonburi, Tahoma, sans-serif";
+const SEG = (typeof Intl !== "undefined" && Intl.Segmenter) ? new Intl.Segmenter("th", {granularity:"grapheme"}) : null;
+const graphemes = s => SEG ? Array.from(SEG.segment(s), x => x.segment) : (s.match(/.[ัำ-ฺ็-๎]*/gu) || []);
+const PX = {};
+let MASK26 = null, MASKCG = null;
+
+const LETTER_FONT = "'Charm', 'Sarabun', 'Noto Sans Thai', Thonburi, Tahoma, serif";
+let LET = null;
+const BANDF = .3;                                  // the sticker strip, as a share of the sheet width
+function layoutWish(dpr){                         // the letter: an envelope pops up, opens, and the letter unfolds
+  const top = FG.msgTop*cellH, bottom = UR*cellH - (PX.shark ? PX.shark.height + 14*dpr : cellH), cx = FG.cgX1*cellW;
+  const pw = Math.min(FG.wide ? COLS*.5*cellW : canvas.width - 24*dpr, 600*dpr), mc = document.createElement("canvas").getContext("2d");
+  const toks = []; WISH.forEach(w => { const ts = w.split("|"); ts[ts.length-1] = ts[ts.length-1].trim() + " "; toks.push(...ts); });
+  let fs = 26*dpr, lines, lh, pad, ph, indent;
+  for(;;){
+    mc.font = `700 ${fs}px ${LETTER_FONT}`; pad = fs*1.2; indent = fs*2; lh = fs*1.7; lines = [];
+    const lim = pw - pad*2; let cur = "";
+    for(const tk of toks){ const w = mc.measureText((cur+tk).trim()).width + (lines.length ? 0 : indent);
+      if(cur && w > lim){ lines.push(cur.trim()); cur = tk; } else cur += tk; }
+    lines.push(cur.trim());
+    ph = pad*2.3 + (lines.length + 1.3)*lh + pad*.6 + pw*BANDF;
+    if(ph <= bottom - top || fs <= 12*dpr) break;
+    fs -= dpr;
+  }
+  let start = 0;
+  const L_ = lines.map((str, i) => { const w = mc.measureText(str).width, o = {str, w, start, x: i ? 0 : indent}; start += str.length + 4; return o; });
+  mc.font = `700 ${fs*1.05}px ${LETTER_FONT}`;
+  const sw = mc.measureText(SIGN).width, py = top + Math.max(0, (bottom - top - ph)*.4);
+  const ew = Math.min(pw*.7, 320*dpr), eh = ew*.62;
+  LET = {band:{y:ph - pad*.6 - pw*BANDF, h:pw*BANDF}, x:cx - pw/2, y:py, w:pw, h:ph, fs, lh, pad, lines:L_, sign:{w:sw, start:start + 6}, cx, ew, eh, ecy:Math.min(py + ph*.45, (top + bottom)/2)};
+}
+function starPath(c, x, y, R){ c.beginPath(); for(let k=0;k<10;k++){ const a = k*Math.PI/5, r = k%2 ? R*.4 : R; c.lineTo(x + Math.sin(a)*r, y - Math.cos(a)*r); } c.closePath(); }
+function paper(c, x, y, w, h, Lt, write){        // cream letter paper with ruled lines; write = how many characters are inked
+  c.save();
+  c.shadowColor = "rgba(0,0,0,.55)"; c.shadowBlur = 18*DPR; c.shadowOffsetY = 6*DPR;
+  const g = c.createLinearGradient(x, y, x, y + h); g.addColorStop(0, "#fdf7e8"); g.addColorStop(1, "#f3e6c8");
+  c.fillStyle = g; c.beginPath(); c.rect(x, y, w, h); c.fill(); c.restore();
+  if(!Lt) return;
+  const k = w/Lt.w, fs = Lt.fs*k, lh = Lt.lh*k, pad = Lt.pad*k, base = y + pad*2.3;
+  c.save();
+  c.strokeStyle = "rgba(200,160,90,.55)"; c.lineWidth = Math.max(1, DPR*.8); c.strokeRect(x + pad*.35, y + pad*.35, w - pad*.7, h - pad*.7);
+  c.fillStyle = "#d9a531"; starPath(c, x + w/2, y + pad*.8, fs*.34); c.fill();
+  c.strokeStyle = "rgba(90,110,170,.22)"; c.lineWidth = Math.max(1, DPR*.7);
+  for(let i=0;i<=Lt.lines.length+1;i++){ const yy = Math.round(base + i*lh + lh*.22) + .5; c.beginPath(); c.moveTo(x + pad, yy); c.lineTo(x + w - pad, yy); c.stroke(); }
+  if(write == null){ c.restore(); return; }
+  c.font = `700 ${fs}px ${LETTER_FONT}`; c.textBaseline = "alphabetic"; c.fillStyle = "#26305e";
+  const ink = (str, sx, sy, sw, st, len) => {    // reveal left to right, like a pen moving
+    const f = clamp((write - st)/len, 0, 1); if(f <= 0) return;
+    c.save(); c.beginPath(); c.rect(sx - fs*.3, sy - fs*1.4, sw*f + fs*.3, fs*2.2); c.clip(); c.fillText(str, sx, sy); c.restore();
+  };
+  Lt.lines.forEach((L, i) => ink(L.str, x + pad + L.x*k, base + i*lh, L.w*k, L.start, L.str.length));
+  c.font = `700 ${fs*1.05}px ${LETTER_FONT}`; c.fillStyle = "#9a2433";
+  ink(SIGN, x + w - pad - Lt.sign.w*k, base + (Lt.lines.length + .9)*lh, Lt.sign.w*k, Lt.sign.start, SIGN.length);
+  c.restore();
+}
+function drawLetter(){
+  return;                                             // the letter is no longer part of the story
+  if(!LET || t < T_ENV) return;
+  const E = LET, c = ctx, ew = E.ew, eh = E.eh;
+  const pop = clamp((t - T_ENV)/.7, 0, 1), back = 1.70158, sc = pop < 1 ? 1 + (back+1)*Math.pow(pop-1,3) + back*Math.pow(pop-1,2) : 1;
+  const open = clamp((t - T_OPEN)/.5, 0, 1), pull = smooth(clamp((t - T_OPEN - .5)/.8, 0, 1)), unf = smoother(clamp((t - T_OPEN - 1.3)/.8, 0, 1));
+  const ecy = E.ecy + (1 - smooth(pop))*eh*.8, shake = t > T_OPEN - .6 && t < T_OPEN ? .06*Math.sin(t*38)*Math.sin((T_OPEN - t)/.6*Math.PI) : 0;
+  const bob = t < T_OPEN ? Math.sin((t - T_ENV)*2.4)*eh*.03 : 0;
+  const pr = {x:-ew*.43, y:-eh/2 + eh*.06 - pull*eh*.78, w:ew*.86, h:eh*.86};      // the letter inside, in envelope space
+  if(unf < 1){
+    c.save(); c.globalAlpha = Math.min(1, pop*3)*(1 - unf);
+    c.translate(E.cx, ecy + bob + unf*eh*1.6); c.rotate(shake); c.scale(Math.max(.01, sc), Math.max(.01, sc));
+    c.shadowColor = "rgba(0,0,0,.6)"; c.shadowBlur = 20*DPR; c.shadowOffsetY = 8*DPR;
+    c.fillStyle = "#b99a64"; c.fillRect(-ew/2, -eh/2, ew, eh);                   // inside of the envelope
+    c.shadowColor = "transparent";
+    const fy = -eh/2 + eh*.58*(1 - 2*open);                                       // flap tip: down when closed, up when open
+    if(open > .5){ c.fillStyle = "#e2cb9a"; c.beginPath(); c.moveTo(-ew/2, -eh/2); c.lineTo(ew/2, -eh/2); c.lineTo(0, fy); c.closePath(); c.fill(); }
+    if(unf <= 0) paper(c, pr.x, pr.y, pr.w, pr.h, null);
+    c.fillStyle = "#f0dfb8"; c.beginPath(); c.moveTo(-ew/2, -eh/2 + eh*.02); c.lineTo(0, eh*.08); c.lineTo(ew/2, -eh/2 + eh*.02); c.lineTo(ew/2, eh/2); c.lineTo(-ew/2, eh/2); c.closePath(); c.fill();
+    c.strokeStyle = "rgba(140,105,55,.45)"; c.lineWidth = Math.max(1, DPR); c.beginPath();
+    c.moveTo(-ew/2, eh/2); c.lineTo(-ew*.06, -eh*.02); c.moveTo(ew/2, eh/2); c.lineTo(ew*.06, -eh*.02); c.stroke();
+    if(open <= .5){ c.fillStyle = "#e9d6ab"; c.beginPath(); c.moveTo(-ew/2, -eh/2); c.lineTo(ew/2, -eh/2); c.lineTo(0, fy); c.closePath(); c.fill(); c.stroke(); }
+    const sa = 1 - clamp(open/.35, 0, 1);
+    if(sa > 0){                                                                   // red wax seal with a gold star
+      c.globalAlpha *= sa; const sy = -eh/2 + eh*.58, sr = eh*.15;
+      c.fillStyle = "#a3202c"; c.beginPath(); c.arc(0, sy, sr, 0, TAU); c.fill();
+      c.fillStyle = "#c8363f"; c.beginPath(); c.arc(-sr*.12, sy - sr*.12, sr*.78, 0, TAU); c.fill();
+      c.fillStyle = "#ffd25a"; starPath(c, 0, sy, sr*.6); c.fill();
+    }
+    c.restore();
+  }
+  if(unf > 0){                                                                    // the letter comes out and opens up
+    const s0 = Math.max(.01, sc), sx = E.cx + pr.x*s0, sy = E.ecy + pr.y*s0;
+    const x = sx + (E.x - sx)*unf, y = sy + (E.y - sy)*unf, w = pr.w*s0 + (E.w - pr.w*s0)*unf, h = pr.h*s0 + (E.h - pr.h*s0)*unf;
+    paper(c, x, y, w, h, unf >= 1 ? E : null, unf >= 1 ? (t - T_WRITE)*22 : null);
+  }
+}
+
+/* ---------- finale geometry (cells / unit px, worked out in layout) ---------- */
+let UR = 60, DPR = 1;
+const FG = {};
+function layoutFinale(dpr, vw){
+  DPR = dpr;
+  const uw = COLS*CW, uh = UR*CH;
+  FG.mid = UR*.47;
+  FG.Rbig = Math.min(uw, uh)*.36;
+  FG.wide = uw > uh*1.15;                          // wide screens: the board goes left, the letter sits on the right
+  // the swinging board needs about 4.1 x 3.7 board-widths of room
+  FG.BH = Math.min(uw*(FG.wide ? .48 : .92)/4.1, uh*(FG.wide ? .85 : .5)/3.7); FG.BW = FG.BH*2.7; FG.T = FG.BH*.16;
+  const ext = FG.ext = FG.BH*3.7;
+  FG.by0 = UR*.54; FG.by1 = 1 + ext/2/CH;
+  FG.bx1 = FG.wide ? COLS*.24 : CX; FG.cgX1 = FG.wide ? COLS*.7 : CX;
+  if(FG.wide) FG.by1 = UR*.5;
+  MASK26 = textMask("2026", "'Arial Black', 'Helvetica Neue', Impact, Arial, sans-serif", Math.min(COLS-2, Math.round(78*D)), Math.round(18*D), 1.5);
+  MASKCG = textMask("CONGRATULATIONS", "Impact, Haettenschweiler, 'Arial Narrow', 'Helvetica Neue', 'Roboto Condensed', Arial, sans-serif",
+                    2*Math.floor(Math.min(COLS*(FG.wide ? .5 : .94), FG.BW*1.3/CW)), 2*clamp(Math.round(UR*.12), 5, 14), 2.4);   // drawn with half-size letters
+  const Bs = Math.max(2, Math.round(1.6*dpr));
+  PX.shark = sharkArt(Bs, false); PX.sharkBlink = sharkArt(Bs, true);
+  const md = bitsText("สวัสดีพี่หงส์", 20, 700);
+  PX.doo = pixelArt(md, Math.max(1, Math.round(1.1*dpr)), (x,y) => [.6+.012*y, .92, 1], 1);
+  const cgRows = MASKCG.rows/2;
+  FG.cg0 = Math.max(cgRows/2+1, (FG.by0 - ext/2/CH)*.5);
+  FG.cg1 = FG.wide ? Math.max(cgRows/2 + 1.5, UR*.13) : FG.by1 + ext/2/CH + .8 + cgRows/2;
+  FG.msgTop = FG.cg1 + cgRows/2 + 1;
+  layoutWish(dpr);
+}
+
+/* ---------- easter egg: a baby shark in the corner (tap it) ---------- */
+const SHARK = [
+  "..........kk..........",
+  ".........kYYk.........",
+  "........kYYYk.........",
+  "......kkYYYYkk.....kk.",
+  "....kkYYYYYYYYkk..kYk.",
+  "..kkYYYYYYYYYYYYkkYYk.",
+  ".kYYhkYYYYYYYYYYYYYYk.",
+  "kYYYkkYYYYYYYYYYYYYk..",
+  "kYpYYYYYYYYYYYYYYYYYk.",
+  "kWWWWWWWYYYYYYYYkkYYk.",
+  ".kWmmWWWWWWWYYkk..kYk.",
+  "..kkWWWWWWWWkkYk...kk.",
+  "....kkkkkkkk.kk.......",
+];
+const SHARK_PAL = {k:[.12,.14,.3], Y:[1,.8,.2], W:[1,.96,.84], h:[1,1,1], p:[1,.5,.62], m:[.6,.16,.28]};
+function sharkArt(B, blink){
+  const rows = SHARK.map(r => r.padEnd(22, "."));
+  if(blink) rows[6] = rows[6].replace("hk", "YY");
+  const w = 22, h = rows.length, bits = new Uint8Array(w*h);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(rows[y][x] !== ".") bits[y*w+x] = 1;
+  return pixelArt({w, h, bits, cuts:[0,w]}, B, (x,y) => SHARK_PAL[rows[y][x]], Math.max(1, Math.round(B*.6)));
+}
+let rt = 0, sharkPoke = -9, nextBubble = 2;
+const bubbles = [], SHK = {x:0, y:0, w:0, h:0};
+function pokeShark(){
+  sharkPoke = rt;
+  for(let i=0;i<9;i++) bubbles.push({x:SHK.x + SHK.w*R_(0,.4), y:SHK.y + SHK.h*.5, vy:-R_(30,80)*DPR, vx:R_(-25,10)*DPR, r:Math.round(R_(1,3)), life:R_(1.2,2.2)});
+  const a = ensureAC(); if(!a) return;
+  const now = a.currentTime;
+  [0, .16, .32].forEach((d,k) => {                    // three little bloops
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = "square"; o.frequency.setValueAtTime(420+k*90, now+d); o.frequency.exponentialRampToValueAtTime(900+k*140, now+d+.09);
+    g.gain.setValueAtTime(0, now+d); g.gain.linearRampToValueAtTime(.06, now+d+.01); g.gain.exponentialRampToValueAtTime(.001, now+d+.14);
+    o.connect(g); g.connect(master); o.start(now+d); o.stop(now+d+.16);
+  });
+}
+function drawShark(){
+  const A = PX.shark; if(!A) return;
+  const u = (rt - sharkPoke)/1.2, hop = u >= 0 && u < 1 ? Math.sin(Math.PI*u) : 0;
+  const x = Math.round(canvas.width - A.width - 14*DPR), y0 = Math.round(UR*cellH - A.height - 8*DPR);
+  const y = Math.round(y0 + Math.sin(rt*2.2)*A.B - hop*A.height*1.6);
+  SHK.x = x; SHK.y = y; SHK.w = A.width; SHK.h = A.height;
+  const art = (rt % 3.7) < .14 ? PX.sharkBlink : A, flip = u > .25 && u < .75;
+  ctx.save();
+  if(flip){ ctx.translate(x + A.width, y); ctx.scale(-1, 1); ctx.drawImage(art, 0, 0); } else ctx.drawImage(art, x, y);
+  ctx.restore();
+  if(u >= 0 && u < 1.6) drawArt(PX.doo, Math.round(Math.min(canvas.width - PX.doo.width - 4*DPR, x + A.width/2 - PX.doo.width/2)), Math.round(y - PX.doo.height - 6*DPR), Math.min(1, (1.6-u)*2), null);
+  const b = Math.max(1, Math.round(A.B*.8));
+  for(const p of bubbles){                            // pixel bubbles
+    const a = clamp(p.life, 0, 1), r = p.r*b, X = Math.round(p.x), Y = Math.round(p.y);
+    ctx.fillStyle = `rgba(160,215,255,${(.75*a).toFixed(3)})`;
+    ctx.fillRect(X-r, Y-r-b, 2*r, b); ctx.fillRect(X-r, Y+r, 2*r, b); ctx.fillRect(X-r-b, Y-r, b, 2*r); ctx.fillRect(X+r, Y-r, b, 2*r);
+    ctx.fillStyle = `rgba(255,255,255,${(.9*a).toFixed(3)})`; ctx.fillRect(X-r+b, Y-r+b, b, b);
+  }
+}
+function stepShark(dt){
+  rt += dt;
+  if(rt > nextBubble){ nextBubble = rt + R_(1.8, 4); bubbles.push({x:SHK.x + SHK.w*.05, y:SHK.y + SHK.h*.6, vy:-R_(18,35)*DPR, vx:R_(-6,6)*DPR, r:1, life:R_(1.5,2.5)}); }
+  for(let i=bubbles.length-1;i>=0;i--){ const p = bubbles[i]; p.life -= dt; p.x += (p.vx + Math.sin(rt*4+i)*8*DPR)*dt; p.y += p.vy*dt;
+    if(p.life <= 0) bubbles.splice(i,1); }
+}
+
+/* ---------- camera, star and board poses over time ---------- */
+const worldFade = () => 1 - smooth(span(T_ZOOM+.2, T_ZOOM+3.6));
+function cam(){
+  let sc = scale; const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  let baseRow = TOP+50*D - Math.cos(PITCH)*SCALE/CH + cp*sc/CH;
+  const Z = smoother(span(T_ZOOM, T_SPIN));
+  if(Z > 0){                                 // zoom into the star and bring it to the middle of the screen
+    const zEnd = Math.max(1, FG.Rbig/(62*D*sc/SCALE)), sr0 = baseRow - (Y1+.06)*cp*sc/CH;
+    sc *= Math.exp(Z*Math.log(zEnd));
+    baseRow = sr0 + (FG.mid - sr0)*Z + (Y1+.06)*cp*sc/CH;
+  }
+  return {sc, cp, sp, baseRow, sr: baseRow - (Y1+.06)*cp*sc/CH};
+}
+// the shoulder board as a conical pendulum: hung from the tip of its rounded end, its length sweeps a cone round
+// the vertical while its front (the star) always tips upward; going round the far side it shows the red back with the clip.
+// The camera is a little above, so both the front and the back read well as it goes round.
+const CONE = .61, CAMP = .16;                           // a 35 degree cone, seen from a little above
+const BM = new Float32Array(9);                         // columns: where the board's x, y, z axes point on screen
+function setBoardRot(){
+  const ts = Math.max(0, t - T_LAND - .8), ph = Math.PI/2 + .85*(ts - (1 - Math.exp(-ts))) + starDrag;   // dragging pushes it round
+  const sc = Math.sin(CONE), cc = Math.cos(CONE), cf = Math.cos(ph), sf = Math.sin(ph), cp = Math.cos(CAMP), sp = Math.sin(CAMP);
+  const a = [sc*cf, -cc, sc*sf], n = [cc*cf, sc, cc*sf];                       // down the board, and its front
+  const y = [n[1]*a[2] - n[2]*a[1], n[2]*a[0] - n[0]*a[2], n[0]*a[1] - n[1]*a[0]];
+  [a, y, n].forEach((v, k) => { BM[k*3] = v[0]; BM[k*3+1] = v[1]*cp - v[2]*sp; BM[k*3+2] = v[1]*sp + v[2]*cp; });
+}
+const bRot = (x,y,z) => [x*BM[0] + y*BM[3] + z*BM[6], x*BM[1] + y*BM[4] + z*BM[7], x*BM[2] + y*BM[5] + z*BM[8]];
+const bInv = (x,y,z) => [x*BM[0] + y*BM[1] + z*BM[2], x*BM[3] + y*BM[4] + z*BM[5], x*BM[6] + y*BM[7] + z*BM[8]];
+const boardFacing = () => BM[8];                        // > 0: the front (with the star) faces you
+function boardPose(){
+  const u = 0;                                          // the board stays where it landed
+  const px = CX + (FG.bx1-CX)*u, py = FG.by0 + (FG.by1-FG.by0)*u - FG.ext/2/CH + FG.BH*.55/CH;   // the pivot, near the top of its box
+  const v = bRot(-FG.BW/2, 0, 0);                       // keep the hanging tip on the pivot
+  return {x:px - v[0]/CW, y:py + v[1]/CH, s:1, a:smooth(span(T_RISE+.6, T_LAND-.4)), u};
+}
+function slotOf(B){
+  const W = FG.BW*B.s, H = FG.BH*B.s, v = bRot(W/2 - H*.78, 0, FG.T*B.s/2 + H*.02);     // one star, toward the lower end
+  return {x:B.x + v[0]/CW, y:B.y - v[1]/CH, R:H*.38};
+}
+function starPose(C){
+  if(t < T_STAR) return null;
+  if(t < T_SPIN){ const grow = Math.min(1,(t-T_STAR)/.6); return {x:CX, y:C.sr, R:62*D*grow*C.sc/SCALE}; }
+  if(t < T_RISE) return {x:CX, y:FG.mid, R:FG.Rbig*(1+.025*Math.sin((t-T_SPIN)*2.2))};
+  const S = slotOf(boardPose()), R1 = S.R*1.35, sky = -R1/CH - 3;
+  if(t < T_DROP){ const u = span(T_RISE, T_DROP);            // shrink and shoot up into the sky
+    return {x:CX, y:FG.mid + (sky-FG.mid)*Math.pow(u,2.2), R:FG.Rbig + (R1-FG.Rbig)*smooth(u*1.4)}; }
+  if(t < T_LAND){ const u = span(T_DROP, T_LAND);            // ...and fall back down onto the board
+    return {x:CX + (S.x-CX)*smooth(u), y:sky + (S.y-sky)*u*u, R:R1 + (S.R-R1)*smooth(u)}; }
+  const tau = t-T_LAND;
+  return {x:S.x, y:S.y - 1.4*D*Math.exp(-tau*5)*Math.abs(Math.sin(tau*11)), R:S.R, cut:true};
+}
+
+/* ---------- the star: a deep, faceted five-pointed star, ray-traced into the grid ---------- */
+const STAR_TRIS = (() => {
+  const v = k => { const a = k*Math.PI/5, r = k%2 ? .4 : 1; return [Math.sin(a)*r, Math.cos(a)*r, 0]; }, out = [];
+  for(let k=0;k<10;k++){ const a = v(k), b = v(k+1); out.push([[0,0,.34],a,b], [[0,0,-.34],b,a]); }
+  return out;
+})();
+let starMask = new Uint8Array(1);
+function screenRot(yawS, tilt){
+  const cy = Math.cos(yawS), sy = Math.sin(yawS), ct = Math.cos(tilt), st = Math.sin(tilt);
+  return p => { const x = p[0]*cy + p[2]*sy, z = -p[0]*sy + p[2]*cy; return [x, p[1]*ct - z*st, z*ct + p[1]*st]; };
+}
+function boardStarRot(spin){                          // star lying on the board, one point toward the button
+  const c = Math.cos(spin), s = Math.sin(spin);
+  return p => { const x = p[0]*c - p[1]*s, y = p[0]*s + p[1]*c; return bRot(-y, x, p[2]*1.1); };
+}
+function drawStar(P, rot, col, bright){
+  if(!P || P.R < 2) return;
+  const T = [];
+  for(const tri of STAR_TRIS){
+    const a = rot(tri[0]), b = rot(tri[1]), c = rot(tri[2]);
+    const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+    let nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx; const l = Math.hypot(nx,ny,nz) || 1; nx/=l; ny/=l; nz/=l;
+    if(nx*(a[0]+b[0]+c[0]) + ny*(a[1]+b[1]+c[1]) + nz*(a[2]+b[2]+c[2]) < 0){ nx=-nx; ny=-ny; nz=-nz; }
+    const den = ux*vy - vx*uy; if(nz <= 0 || Math.abs(den) < 1e-6) continue;
+    const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2], 0), spec = Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2], 0), 14);
+    T.push({a, ux, uy, vx, vy, den, za:a[2], dzb:b[2]-a[2], dzc:c[2]-a[2], bb:.12 + .62*lam, spec,
+      x0:Math.min(a[0],b[0],c[0]), x1:Math.max(a[0],b[0],c[0]), y0:Math.min(a[1],b[1],c[1]), y1:Math.max(a[1],b[1],c[1])});
+  }
+  const q0 = Math.max(0, Math.floor(P.x - P.R/CW - 1)), q1 = Math.min(COLS-1, Math.ceil(P.x + P.R/CW + 1));
+  const r0 = Math.max(0, Math.floor(P.y - P.R/CH - 1)), r1 = Math.min(ROWS-1, Math.ceil(P.y + P.R/CH + 1));
+  const hits = [];
+  for(let r=r0; r<=r1; r++) for(let q=q0; q<=q1; q++){
+    const X = (q+.5-P.x)*CW/P.R, Y = (P.y-(r+.5))*CH/P.R;
+    let best = null, bz = -9, bs = 0, bu = 0;
+    for(const f of T){
+      if(X < f.x0-.01 || X > f.x1+.01 || Y < f.y0-.01 || Y > f.y1+.01) continue;
+      const px = X-f.a[0], py = Y-f.a[1], s = (px*f.vy - f.vx*py)/f.den, u = (f.ux*py - f.uy*px)/f.den;
+      if(s < -.01 || u < -.01 || s+u > 1.01) continue;
+      const z = f.za + s*f.dzb + u*f.dzc; if(z > bz){ bz = z; best = f; bs = s; bu = u; }
+    }
+    if(!best) continue;
+    // brighter along the raised centre ridge, a hot glint near the middle: reads as a sculpted, metal star
+    const w0 = clamp(1-bs-bu, 0, 1), small = P.R/CW < 14 ? .25 : .08, v = clamp(best.bb*(.78+.4*w0) + best.spec*(.7+.6*w0) + small, 0, 1);
+    const vv = P.cut ? .45 + .55*v : v;               // on the board: always bright and solid, so it reads clearly
+    const k = (.32+.85*vv)*bright, hl = best.spec*(.35+.5*w0)*bright*(P.cut ? .35 : 1), i = r*COLS+q;
+    setCell(i, RAMP.charCodeAt(clamp(Math.floor(vv*(RAMP.length-1)), P.cut ? 9 : 3, RAMP.length-1)),
+      Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl*.9), Math.min(1,col[2]*k+hl*.5));
+    starMask[i] = 1; hits.push(i);
+    if(v > .72) owner[i] = 1;
+  }
+  if(P.R/CW > 14) for(const i of hits){                // darker rim where the star meets the sky: gives it an edge and volume
+    const q = i%COLS;
+    if((q>0 && !starMask[i-1]) || (q<COLS-1 && !starMask[i+1]) || (i>=COLS && !starMask[i-COLS]) || (i+COLS<starMask.length && !starMask[i+COLS])){
+      colr[i*3] *= .62; colr[i*3+1] *= .5; colr[i*3+2] *= .4;
+    }
+  }
+  if(P.cut){                                          // on the board: a thin dark gap around the star so it stands out
+    for(const i of hits){ const q = i%COLS;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ if(!dx && !dy) continue; const qq = q+dx, j = i + dy*COLS + dx;
+        if(qq<0||qq>=COLS||j<0||j>=starMask.length||starMask[j]) continue; chars[j] = 0; } }
+  }
+  for(const i of hits) starMask[i] = 0;
+}
+function drawRays(P, inten){
+  if(!P || inten <= 0) return;
+  const zR = P.R/62;
+  for(let ray=0;ray<8;ray++){
+    const a = ray*TAU/8 + t*.4, ln = (ray%2?70:110)*zR*(.85+.15*Math.sin(t*3+ray));
+    for(let st=P.R*.9; st<ln; st+=Math.max(5, ln/90)){
+      const x = Math.floor(P.x+Math.sin(a)*st/CW), y = Math.floor(P.y-Math.cos(a)*st/CH);
+      if(x<0||x>=COLS||y<0||y>=ROWS) continue;
+      const f = .75*inten*(1-st/ln), i = y*COLS+x;
+      if(!chars[i] || Math.max(colr[i*3],colr[i*3+1],colr[i*3+2]) < f) setCell(i, st>ln*.6?46:58, f,.88*f,.3*f);
+    }
+  }
+}
+function drawStarAll(C){
+  const P = starPose(C); if(!P) return;
+  if(t >= T_LAND - .3 && boardFacing() < .1) return;   // the board shows its back: the star is on the other side
+  drawRays(P, t < T_RISE ? 1 : t < T_LAND ? .3 : .5*Math.exp(-(t-T_LAND)*2));
+  const rot = t < T_DROP ? screenRot(starYaw, .16 + .06*Math.sin(t*.8))
+            : boardStarRot(t < T_LAND ? Math.pow(1-span(T_DROP, T_LAND), 2)*6*Math.PI : 0);
+  drawStar(P, rot, t >= T_DROP ? [1,.8,.16] : STAR_GOLD, t >= T_DROP ? 1.2 : .9 + .12*Math.sin(t*4));
+}
+
+/* ---------- Royal Thai Army shoulder board, ray-traced in 3D ----------
+   front: navy field, gold side bands with fine ribs, a ribbed gold arch round the top and a gold button
+   back: red cloth with a long steel clip */
+const BGOLD = [.92,.62,.2], NAVY = [.24,.32,.9], CLOTH = [.9,.13,.12], STEEL = [.8,.84,.92];
+function drawBoard(B){
+  if(B.a <= 0) return;
+  const W = FG.BW*B.s, H = FG.BH*B.s, T = FG.T*B.s, hw = W/2, hh = H/2, xL = -hw+hh, rc = H*.06, a = B.a;
+  const capW = H*.22, sideW = H*.17, btnX = xL + H*.02, btnR = H*.2;
+  const cx0 = -hw + H*.5, cx1 = hw - H*.12, chw = H*.1;          // the clip on the back
+  const sdf = (x,y) => { if(x < xL) return Math.hypot(x-xL, y) - hh;
+    const dx = x-(hw-rc), dy = Math.abs(y)-(hh-rc); return dx>0 && dy>0 ? Math.hypot(dx,dy)-rc : Math.max(x-hw, Math.abs(y)-hh); };
+  const grad = (x,y) => { const e = 1.5, gx = sdf(x+e,y)-sdf(x-e,y), gy = sdf(x,y+e)-sdf(x,y-e), l = Math.hypot(gx,gy) || 1; return [gx/l, gy/l]; };
+  const sweep = (((t-T_RISE)*.3)%1.6 - .3)*W - hw;
+  let X0 = 1e9, X1 = -1e9, Y0_ = 1e9, Y1_ = -1e9;      // screen bounds of the slab
+  for(const sx of [-hw,hw]) for(const sy of [-hh,hh]) for(const sz of [-T/2,T/2]){ const v = bRot(sx,sy,sz);
+    X0 = Math.min(X0,v[0]); X1 = Math.max(X1,v[0]); Y0_ = Math.min(Y0_,v[1]); Y1_ = Math.max(Y1_,v[1]); }
+  const q0 = Math.max(0, Math.floor(B.x + X0/CW - 1)), q1 = Math.min(COLS-1, Math.ceil(B.x + X1/CW + 1));
+  const r0 = Math.max(0, Math.floor(B.y - Y1_/CH - 1)), r1 = Math.min(ROWS-1, Math.ceil(B.y - Y0_/CH + 1));
+  const dir = bInv(0,0,-1), front = dir[2] < 0, F = front ? 1 : -1, zf = F*T/2;
+  const dz = Math.abs(dir[2]) < .03 ? (front ? -.03 : .03) : dir[2];
+  const shade = (n, col, gloss, extra, i, dim=1) => {   // n: local normal -> lit in view space
+    const v = bRot(n[0],n[1],n[2]*F), l = Math.hypot(v[0],v[1],v[2]) || 1, nx = v[0]/l, ny = v[1]/l, nz = v[2]/l;
+    const lam = Math.max(nx*L[0]+ny*L[1]+nz*L[2],0), spec = gloss ? Math.pow(Math.max(nx*HV[0]+ny*HV[1]+nz*HV[2],0),18) : 0;
+    const b = clamp((.24+.6*lam+.85*spec+extra)*dim,0,1), k = (.3+.8*b)*a*dim, hl = (spec*.5+extra*.6)*a*dim;
+    setCell(i, RAMP.charCodeAt(clamp(Math.floor(b*16),2,16)), Math.min(1,col[0]*k+hl), Math.min(1,col[1]*k+hl), Math.min(1,col[2]*k+hl*.7));
+    if(spec > .5) owner[i] = 1;
+  };
+  for(let r=r0; r<=r1; r++) for(let q=q0; q<=q1; q++){
+    const o = bInv((q+.5-B.x)*CW, (B.y-(r+.5))*CH, 0), i = r*COLS+q;
+    const s1 = (zf - o[2])/dz, x = o[0]+s1*dir[0], y = o[1]+s1*dir[1], d = sdf(x,y);
+    if(d > 0){                                        // missed the face: maybe the edge of the slab
+      const s2 = (-zf - o[2])/dz;
+      for(let k=1;k<=10;k++){ const s = s1 + (s2-s1)*k/10, xs = o[0]+s*dir[0], ys = o[1]+s*dir[1];
+        if(sdf(xs,ys) <= 0){ const g = grad(xs,ys); shade([g[0],g[1],0], BGOLD, true, 0, i, .72); break; } }
+      continue;
+    }
+    if(front){
+      const bd = Math.hypot(x-btnX, y), sheen = Math.exp(-Math.pow((x-sweep)/(H*.45),2))*.5;
+      if(bd < btnR){                                  // domed gold button with an embossed ring and crest
+        const nx = (x-btnX)/btnR, ny = y/btnR, rr = bd/btnR, ring = Math.abs(rr-.8) < .08 ? -.6 : 0, crest = rr < .5 ? .35*Math.sin(nx*9)*Math.cos(ny*7) : 0;
+        shade([nx*(1+ring)+crest, ny*(1+ring)-crest, Math.sqrt(Math.max(.05,1-nx*nx-ny*ny))], BGOLD, true, .2, i);
+      } else if(x < xL + H*.02 && d > -capW){         // ribbed gold arch: many little cords running across the band
+        const g = grad(x,y), ang = Math.atan2(y, x-xL), s = 1 - 2*(-d/capW), rib = .45*Math.sin(ang*30);
+        shade([g[0]*s*.5 - rib*g[1], g[1]*s*.5 + rib*g[0], 1], BGOLD, true, sheen+.3, i);
+      } else if(Math.abs(y) > hh - sideW){            // gold side bands: fine ribs along the length
+        const k = (hh - Math.abs(y))/sideW, rib = .35*Math.cos(k*Math.PI*7), e = k < .1 ? .7 : 0;
+        shade([0, Math.sign(y)*(rib + e), 1], BGOLD, true, sheen+.3, i);
+      } else {                                        // navy wool twill
+        const w = Math.sin((x + y)*.5), sh = Math.exp(-Math.pow((x-sweep)/(H*1.2),2))*.12;
+        const n = [.12*w, .12*Math.cos((x - y)*.5), 1], v = bRot(n[0],n[1],n[2]);
+        const lam = Math.max((v[0]*L[0]+v[1]*L[1]+v[2]*L[2])/Math.hypot(...v), 0), val = (.42 + .4*lam + sh)*a;
+        setCell(i, w > .3 ? 120 : w < -.3 ? 43 : 61, val*NAVY[0], val*NAVY[1], val*NAVY[2]);
+      }
+    } else {
+      const inClip = (x > cx0 && x < cx1 && Math.abs(y) < chw) || Math.hypot(x-cx0, y) < chw;
+      if(inClip){                                     // steel clip: rounded across, a slot and a hinge at the far end
+        const ny = clamp(y/chw, -1, 1), slot = x > hw - H*1.05 && x < hw - H*.8 && Math.abs(y) < chw*.45, hinge = x > cx1 - H*.14;
+        shade([0, ny*.8, 1], STEEL, true, .2, i, slot ? .35 : hinge ? .75 : 1);
+      } else if(d > -H*.035){                         // dark edge where the front wraps round
+        shade([0,0,1], [.35,.3,.25], false, 0, i, .6);
+      } else {                                        // red cloth with a coarse weave
+        const w = Math.sin(x*.8)*Math.sin(y*.8), shadow = y > chw && y < chw + H*.05 && x > cx0 && x < cx1 ? .55 : 1;
+        shade([.1*Math.cos(x*.8), .1*Math.cos(y*.8), 1], CLOTH, false, .22, i, shadow*(.85 + .15*w));
+      }
+    }
+  }
+}
+
+/* ---------- fireworks and sparkles (positions in unit px, gravity pulls down) ---------- */
+const parts = [], FWCOL = [[1,.35,.3],[1,.8,.3],[.4,.7,1],[.5,1,.55],[1,.5,.95],[1,1,1],[1,.6,.2]];
+let nextRocket = T_CONG, rockets = 0;
+function spark(x,y,vx,vy,life,col,g=55,drag=1.4,kind=0){ vx*=D; vy*=D; g*=D; if(parts.length < 2400) parts.push({x,y,vx,vy,life,max:life,col,g,drag,kind}); }
+function rocket(){
+  const g = 420*D, x = R_(.1,.9)*COLS*CW, y = UR*CH + 8, ty = R_(.05,.4)*UR*CH;
+  spark(x, y, R_(-12,12), -Math.sqrt(2*g*(y-ty))/D, 9, [1,.85,.6], g/D, 0, 1);
+}
+function burst(x,y){
+  if(t < T_CONG + 3.5) pop(.09);
+  const type = Math.random(), a = pick(FWCOL), b = Math.random()<.4 ? pick(FWCOL) : a;
+  if(type < .22){                                    // gold willow
+    for(let i=0;i<55;i++){ const an = Math.random()*TAU, v = R_(50,110); spark(x,y,Math.cos(an)*v,Math.sin(an)*v,R_(2.2,3),[1,.78,.35],32,1.1,3); }
+  } else if(type < .45){                             // ring
+    const n = 44, v = R_(110,150), rot = Math.random()*TAU;
+    for(let i=0;i<n;i++){ const an = rot+i*TAU/n; spark(x,y,Math.cos(an)*v,Math.sin(an)*v,R_(1.3,1.7),i%2?a:b,40,1.3,0); }
+  } else {                                           // peony, sometimes crackling
+    const crackle = Math.random() < .35;
+    for(let i=0;i<70;i++){ const an = Math.random()*TAU, v = 150*Math.sqrt(Math.random())+20; spark(x,y,Math.cos(an)*v,Math.sin(an)*v,R_(1.2,1.9),i%2?a:b,55,1.4,crackle?2:0); }
+  }
+  for(let i=0;i<10;i++){ const an = Math.random()*TAU, v = R_(10,40); spark(x,y,Math.cos(an)*v,Math.sin(an)*v,.35,[1,1,1],0,2,0); }
+}
+function stepParts(dt){
+  for(let i=parts.length-1; i>=0; i--){
+    const p = parts[i]; p.life -= dt;
+    const k = Math.exp(-p.drag*dt); p.vx *= k; p.vy = p.vy*k + p.g*dt; p.x += p.vx*dt; p.y += p.vy*dt;
+    if(p.kind === 1){
+      if(Math.random() < .8) spark(p.x, p.y+4, R_(-8,8), R_(5,25), R_(.25,.45), [1,.6,.25], 20, 2, 4);
+      if(p.vy >= -8){ burst(p.x, p.y); p.life = 0; }
+    }
+    if(p.life <= 0){ parts[i] = parts[parts.length-1]; parts.pop(); }
+  }
+}
+function drawParts(){
+  for(const p of parts){
+    const q = Math.floor(p.x/CW), r = Math.floor(p.y/CH); if(q<0||q>=COLS||r<0||r>=ROWS) continue;
+    const f = clamp(p.life/p.max,0,1); let v, code;
+    if(p.kind === 1){ v = 1; code = 124; }
+    else {
+      v = p.kind === 4 ? .5*f : .25 + .95*f; if(p.kind === 2 && Math.random() < .35) v *= .25;
+      code = (p.kind === 3 ? (f>.55?"*":f>.25?"'":".") : (f>.72?"*":f>.45?"+":f>.22?":":".")).charCodeAt(0);
+    }
+    const i = r*COLS+q;
+    if(chars[i] && Math.max(colr[i*3],colr[i*3+1],colr[i*3+2]) >= v*Math.max(p.col[0],p.col[1],p.col[2])) continue;
+    setCell(i, code, p.col[0]*v, p.col[1]*v, p.col[2]*v);
+    if(v > .6 && p.kind !== 4) owner[i] = 1;
+  }
+}
 
 function setCell(i, code, r,g,b){ chars[i]=code; colr[i*3]=r; colr[i*3+1]=g; colr[i*3+2]=b; }
 
-function frame(){
-  const N = COLS*ROWS;
-  chars.fill(0); colr.fill(0);
-  const sc = scale, cp = Math.cos(pitch), sp = Math.sin(pitch), baseDef = TOP+50;
-  const baseRow = baseDef - Math.cos(PITCH)*SCALE/CH + cp*sc/CH;
+function glowPass(){
+  const N = COLS*ROWS; let any = false;
+  for(let i=0;i<N;i++) if(owner[i]){ any = true; break; }
+  if(!any) return;
+  glow.fill(0);
+  for(let i=0;i<N;i++){
+    if(!owner[i]) continue;
+    const r0 = (i/COLS)|0, c0 = i%COLS;
+    for(let dy=-2;dy<=2;dy++) for(let dx=-3;dx<=3;dx++){
+      const r=r0+dy, q=c0+dx; if(r<0||r>=ROWS||q<0||q>=COLS) continue;
+      const w = Math.exp(-(dx*dx/5+dy*dy/2))*.22, j=(r*COLS+q)*3;
+      glow[j]+=w*colr[i*3]; glow[j+1]+=w*colr[i*3+1]; glow[j+2]+=w*colr[i*3+2];
+    }
+  }
+  for(let i=0;i<N;i++){
+    const j=i*3; if(!glow[j] && !glow[j+1] && !glow[j+2]) continue;
+    colr[j]+=glow[j]; colr[j+1]+=glow[j+1]; colr[j+2]+=glow[j+2];
+    if(!chars[i] && Math.max(glow[j],glow[j+1],glow[j+2])>.1) chars[i]=46;
+  }
+  owner.fill(0);
+}
+const drawSnow = (front, k=1) => { const N = COLS*ROWS; for(const s of snow){ if(s.front!==front) continue;
+  const i = Math.floor(s.y)*COLS + Math.floor(s.x), v = k*s.b*(.75+.25*Math.sin(t*4+s.p*3));
+  if(i>=0&&i<N && (!chars[i] || k>=1)) setCell(i, s.c, v*.9, v*.93, v); } };
+
+/* ---------- one frame of the grid ---------- */
+function world(C){
+  const N = COLS*ROWS, {sc, cp, sp, baseRow} = C;
   // ground + shadow
   const horizon = baseRow - 4*sp*sc/CH;
   for(let r=Math.max(0,Math.floor(horizon)); r<ROWS; r++){
@@ -215,17 +839,15 @@ function frame(){
   // shooting star
   const ph = (t%9)/1.1;
   if(ph<1 && t>3){
-    const k=Math.floor(t/9), hx=8+(k*37)%50+40*ph + (CX-50), hy=3+(k*5)%8+12*ph + TOP;
-    for(let j=0;j<14;j++){ const x=Math.floor(hx-j), y=Math.floor(hy-j*.3);
-      if(x>=0&&x<COLS&&y>=0&&y<ROWS){ const f=(1-j/14)*(1-ph*.5); setCell(y*COLS+x, (j===0?"*":j<4?"=":"-").charCodeAt(0), f,.95*f,.8*f); } }
+    const k=Math.floor(t/9), hx=CX + D*(8+(k*37)%50+40*ph-50), hy=TOP + D*(3+(k*5)%8+12*ph), nj=Math.round(14*D);
+    for(let j=0;j<nj;j++){ const x=Math.floor(hx-j), y=Math.floor(hy-j*.3);
+      if(x>=0&&x<COLS&&y>=0&&y<ROWS){ const f=(1-j/nj)*(1-ph*.5); setCell(y*COLS+x, (j===0?"*":j<4?"=":"-").charCodeAt(0), f,.95*f,.8*f); } }
   }
-  const drawSnow = front => { for(const s of snow){ if(s.front!==front) continue;
-    const i = Math.floor(s.y)*COLS + Math.floor(s.x), v = s.b*(.75+.25*Math.sin(t*4+s.p*3));
-    if(i>=0&&i<N) setCell(i, s.c, v*.9, v*.93, v); } };
   drawSnow(false);
+  draw2026();
 
   // tree
-  depthBuf.fill(-1e9); owner.fill(0);
+  depthBuf.fill(-1e9);
   const c = Math.cos(yaw), s = Math.sin(yaw), kx = sc/CW, ky = sc/CH;
   for(let o=0;o<P.length;o+=STRIDE){
     const t0 = P[o+10]; if(t < t0) continue;
@@ -254,84 +876,73 @@ function frame(){
     setCell(i, code, Math.min(1,P[o+6]*shade+hl), Math.min(1,P[o+7]*shade+hl), Math.min(1,P[o+8]*shade+hl));
     owner[i] = kind===LIGHT ? 1 : 0;
   }
-  // glow around visible lights
-  glow.fill(0);
-  for(let i=0;i<N;i++){
-    if(!owner[i]) continue;
-    const r0 = (i/COLS)|0, c0 = i%COLS;
-    for(let dy=-2;dy<=2;dy++) for(let dx=-3;dx<=3;dx++){
-      const r=r0+dy, q=c0+dx; if(r<0||r>=ROWS||q<0||q>=COLS) continue;
-      const w = Math.exp(-(dx*dx/5+dy*dy/2))*.22, j=(r*COLS+q)*3;
-      glow[j]+=w*colr[i*3]; glow[j+1]+=w*colr[i*3+1]; glow[j+2]+=w*colr[i*3+2];
-    }
+  glowPass();
+}
+function frame(){
+  chars.fill(0); colr.fill(0); owner.fill(0); setBoardRot();
+  const C = cam(), W = worldFade();
+  if(W > 0){
+    world(C);
+    if(t < T_ZOOM){ drawStarAll(C); glowPass(); }
+    drawSnow(true);
+    if(W < 1){ const N = COLS*ROWS;                        // everything but the star fades away
+      for(let i=0;i<N;i++){ if(!chars[i]) continue; const j=i*3; colr[j]*=W; colr[j+1]*=W; colr[j+2]*=W;
+        if(Math.max(colr[j],colr[j+1],colr[j+2]) < .03) chars[i]=0; } }
   }
-  for(let i=0;i<N;i++){
-    const j=i*3; if(!glow[j] && !glow[j+1] && !glow[j+2]) continue;
-    colr[j]+=glow[j]; colr[j+1]+=glow[j+1]; colr[j+2]+=glow[j+2];
-    if(!chars[i] && Math.max(glow[j],glow[j+1],glow[j+2])>.1) chars[i]=46;
-  }
-  // star
-  if(t >= T_STAR){
-    const grow = Math.min(1,(t-T_STAR)/.6), sr = baseRow - (Y1+.06)*cp*sc/CH, pulse = .8+.2*Math.sin(t*4), zf = sc/SCALE;
-    const rOut = 62*grow*zf, rIn = 26*grow*zf;
-    for(let ray=0;ray<8;ray++){
-      const a = ray*TAU/8 + t*.4, ln = (ray%2?70:110)*grow*zf*(.85+.15*Math.sin(t*3+ray));
-      for(let st=rOut*.9; st<ln; st+=6){
-        const x=Math.floor(CX+Math.sin(a)*st/CW), y=Math.floor(sr-Math.cos(a)*st/CH);
-        if(x<0||x>=COLS||y<0||y>=ROWS) continue;
-        const f=.75*(1-st/ln), i=y*COLS+x;
-        if(!chars[i] || Math.max(colr[i*3],colr[i*3+1],colr[i*3+2])<f) setCell(i, st>ln*.6?46:58, f,.85*f,.45*f);
-      }
-    }
-    for(let r=Math.floor(sr-6*zf-1); r<sr+7*zf+1; r++) for(let q=Math.floor(CX-9*zf-1); q<CX+9*zf+1; q++){
-      if(r<0||r>=ROWS||q<0||q>=COLS) continue;
-      const dx=(q+.5-CX)*CW, dy=(sr-(r+.5))*CH, d=Math.hypot(dx,dy);
-      const k=Math.abs((((Math.atan2(dx,dy)*5/TAU)%1+1)%1)-.5)*2, lim=rIn+(rOut-rIn)*Math.pow(k,2.2);
-      if(d<=lim){ const core=d<rIn*.7;
-        setCell(r*COLS+q, (core?"@":d<lim*.75?"#":"*").charCodeAt(0), pulse, (core?.86:.75)*pulse, .35*pulse); }
-    }
-  }
-  drawSnow(true);
-  // message (single line; bigger three-line version would not fit under the gifts)
-  if(t > T_MSG){
-    const row = Math.min(TOP+59, ROWS-1), shownAll = Math.floor((t-T_MSG)*12);
-    const text = MSG_FULL, x0 = Math.floor((COLS-text.length)/2), shown = Math.min(text.length, shownAll);
-    for(let q=Math.max(x0-3,0); q<Math.min(x0+shown+3,COLS); q++) chars[row*COLS+q]=0;
-    for(let i=0;i<shown;i++){
-      if(text[i]===" ") continue;
-      const tint=[RED,GOLD,GREEN][(Math.floor(i/2)+Math.floor(t*1.5))%3], p=.9+.25*Math.sin(t*5+i);
-      setCell(row*COLS+x0+i, text.charCodeAt(i), Math.min(1,tint[0]*p), Math.min(1,tint[1]*p), Math.min(1,tint[2]*p));
-    }
+  if(t >= T_ZOOM){
+    const sky = span(T_RISE, T_RISE+2.5)*.5;
+    if(sky > 0){ drawSnow(false, sky); drawSnow(true, sky); }
+    drawParts();
+    drawBoard(boardPose());
+    drawStarAll(C);
+    glowPass();
   }
 }
 
 function draw(){
   ctx.fillStyle = "#080a12"; ctx.fillRect(0,0,canvas.width,canvas.height);
+  const zv = vzoom();                               // after the zoom into the star: pinch or wheel zooms the whole view, pixels kept crisp
+  ctx.save();
+  if(zv !== 1){ const cx = canvas.width/2, cy = UR*cellH/2; ctx.translate(cx, cy); ctx.scale(zv, zv); ctx.translate(-cx, -cy); ctx.imageSmoothingEnabled = false; }
+  drawCongrats();                                   // behind the board and the fireworks
+  drawBadges(false);                                // insignia on the far side of their ring: the board and the star cover them
   for(let i=0;i<chars.length;i++){
     const code = chars[i]; if(!code || code===32) continue;
     const r=(Math.min(1,colr[i*3])*15+.5)|0, g=(Math.min(1,colr[i*3+1])*15+.5)|0, b=(Math.min(1,colr[i*3+2])*15+.5)|0;
+    if(!(r|g|b)) continue;
     ctx.drawImage(glyph(code, r*256+g*16+b, r,g,b), Math.round((i%COLS)*cellW), Math.round(((i/COLS)|0)*cellH));
   }
+  drawBadges(true);                                 // ...and the near side, in front
+  ctx.restore(); ctx.imageSmoothingEnabled = true;
+  drawShark();
 }
 
 /* ---------- touch / mouse ---------- */
 const touches = new Map();
 let pinch = 0, lastTap = 0, downAt = null, lastMove = 0;
-const zoomBy = f => { scale = clamp(scale*f, 160, 520); };
+const zoomBy = f => { if(t < T_ZOOM) scale = clamp(scale*f, 160*D, 520*D); else vz = clamp(vz*f, .6, 4); };
 const spread = () => { const [a,b] = [...touches.values()]; return Math.hypot(a.x-b.x, a.y-b.y); };
+const onShark = e => { const r = canvas.getBoundingClientRect(), x = (e.clientX-r.left)*DPR, y = (e.clientY-r.top)*DPR;
+  return x >= SHK.x && x <= SHK.x+SHK.w && y >= SHK.y && y <= SHK.y+SHK.h; };
 canvas.addEventListener("pointerdown", e => {
+  if(onShark(e)){ pokeShark(); return; }
+  const bk = onBadge(e); if(bk >= 0){ pokeBadge(bk); return; }
   canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
   canvas.classList.add("drag"); yawVel = 0; lastMove = performance.now();
   if(touches.size === 2){ pinch = spread(); downAt = null; } else downAt = {x:e.clientX, y:e.clientY, time:performance.now()};
 });
 canvas.addEventListener("pointermove", e => {
-  const p = touches.get(e.pointerId); if(!p) return;
+  const p = touches.get(e.pointerId);
+  if(!p){ if(e.pointerType === "mouse") canvas.style.cursor = onShark(e) ? "pointer" : ""; return; }
   const dx = e.clientX-p.x, dy = e.clientY-p.y; p.x = e.clientX; p.y = e.clientY;
   if(touches.size >= 2){ const d = spread(); if(pinch>0 && d>0) zoomBy(d/pinch); pinch = d; return; }
   const k = Math.max(cssCell, .45);                 // CSS px -> canvas units
   const turn = -dx/k*.008, now = performance.now();
-  yaw += turn; pitch = clamp(pitch + dy/k*.004, -.15, .85);
+  yaw += turn;
+  if(t >= T_LAND) starDrag += turn*.8; else if(t >= T_ZOOM) starYaw += turn*1.5;   // in the finale, dragging spins the star...
+  if(t >= T_ZOOM) ringDrag += turn*1.4;                                            // ...and turns the ring of insignia
+  else pitch = clamp(pitch + dy/k*.004, -.15, .85);
   yawVel = clamp(turn / Math.max((now-lastMove)/1000, 1/60), -8, 8); lastMove = now;
 });
 const release = e => {
@@ -349,7 +960,7 @@ canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
 canvas.addEventListener("wheel", e => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY*.0012)); }, {passive:false});
 
-/* ---------- music: Jingle Bells (1857, public domain), synthesized ---------- */
+/* ---------- stand-in for scene 1 when no song is chosen: Jingle Bells (1857, public domain), synthesized ---------- */
 const NOTE = {C3:130.81,F3:174.61,G3:196,C4:261.63,D4:293.66,C5:523.25,D5:587.33,E5:659.25,F5:698.46,G5:783.99};
 const L1 = "E5 1 E5 1 E5 2 E5 1 E5 1 E5 2 E5 1 G5 1 C5 1.5 D5 0.5 E5 4";
 const L2 = "F5 1 F5 1 F5 1.5 F5 0.5 F5 1 E5 1 E5 1 E5 0.5 E5 0.5 E5 1 D5 1 D5 1 E5 1 D5 2 G5 2";
@@ -363,7 +974,7 @@ function makeSong(ac){
     const s0 = Math.floor(start*rate), len = Math.floor(dur*rate);
     for(let i=0;i<len;i++){ const v = fn(i/rate), j = (s0+i)%n; left[j] += al*v; right[j] += ar*v; }   // tails wrap: seamless loop
   };
-  const bell = (f,x) => (Math.sin(TAU*f*x)*Math.exp(-3*x) + .45*Math.sin(TAU*f*2*x)*Math.exp(-5*x)
+  const bell = (f,x) => (.5*Math.sign(Math.sin(TAU*f*x))*Math.exp(-3*x) + .45*Math.sin(TAU*f*2*x)*Math.exp(-5*x)
     + .2*Math.sin(TAU*f*3.01*x)*Math.exp(-8*x) + .1*Math.sin(TAU*f*4.2*x)*Math.exp(-12*x)) * Math.min(1,x/.004);
   const m = [L1,L2,L1,L4].join(" ").split(" ");
   let pos = 0;
@@ -377,22 +988,198 @@ function makeSong(ac){
   for(let i=0;i<n;i++){ left[i]*=.8/peak; right[i]*=.8/peak; }
   return buf;
 }
-let ac = null, song = null, source = null, musicOn = false;
-const musicBtn = document.getElementById("music"), pauseBtn = document.getElementById("pause");
-function stopSong(){ if(source){ source.stop(); source = null; } }
-function playSong(){
-  stopSong(); if(!musicOn || !ac) return;
-  source = ac.createBufferSource(); source.buffer = song; source.loop = true; source.connect(ac.destination); source.start();
+
+/* ---------- music: three songs, each played from its hook, crossfaded at the scene changes ----------
+   music/1.mp3  All I Want for Christmas Is You (instrumental), from the chorus "I just want you for my own…"
+   music/2.mp3  บุพเพสันนิวาส (TU Symphony Orchestra), from the second chorus, the big orchestral entry,
+                playing on to the end of the piece under the letter
+   Each file is a short excerpt cut around its hook; `hook` is where the hook starts inside the file, in seconds. */
+const TRACKS = [{src:"music/1.mp3", hook:3.0}, {src:"music/2.mp3", hook:8.0}];
+// when each scene starts, and when its song's hook should land: the crossfade fills the time in between
+const SCENES = [{start:0, land:0}, {start:T_ZOOM, land:T_SPIN - .5}];
+const sceneAt = x => x < T_ZOOM ? 0 : 1;   // tree | from the zoom into the star on, through the letter
+function trimEnd(buf){
+  const A = buf.getChannelData(0);
+  for(let i=A.length-1; i>0; i-=256) if(Math.abs(A[i]) > .01) return i/buf.sampleRate;
+  return buf.duration;
 }
-const syncAudio = () => { if(ac) (paused || document.hidden ? ac.suspend() : ac.resume()).catch(()=>{}); };
-musicBtn.addEventListener("click", () => {
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if(!AC){ musicBtn.textContent = "no audio"; return; }
+const decode = ab => new Promise((ok, no) => { const p = ac.decodeAudioData(ab, ok, no); if(p && p.then) p.then(ok, no); });
+function levelAt(buf, from){                       // match loudness at the hook, so a change of song never jumps in volume
+  const sr = buf.sampleRate, A = buf.getChannelData(0), a = Math.floor(from*sr), b = Math.min(A.length, a + 12*sr);
+  let s = 0, n = 0; for(let i=a; i<b; i+=8){ s += A[i]*A[i]; n++; }
+  return clamp(.2/Math.sqrt(s/Math.max(1,n) + 1e-9), .35, 2.5);
+}
+// stand-in tunes (original chord loops), used only if a song file fails to load
+function synthLoop(ac, beat, chords, o){
+  const rate = ac.sampleRate, bar = 4*beat, n = Math.floor(rate*bar*chords.length);
+  const buf = ac.createBuffer(2, n, rate), left = buf.getChannelData(0), right = buf.getChannelData(1);
+  const mix = (start, dur, fn, al, ar) => { const s0 = Math.floor(start*rate), len = Math.floor(dur*rate);
+    for(let i=0;i<len;i++){ const v = fn(i/rate), j = (s0+i)%n; left[j] += al*v; right[j] += ar*v; } };
+  const f = m => 440*Math.pow(2,(m-69)/12);
+  chords.forEach((ch, b) => {
+    ch.forEach((m, k) => { const fr = f(m), pan = .25*Math.sin(k*1.7);
+      mix(b*bar, bar+1.4, x => { const env = Math.min(1,x/.45)*(x>bar ? Math.exp(-(x-bar)*3) : 1), ph = TAU*fr*x;
+        return env*(Math.sin(ph) + .45*Math.sin(2*ph) + .25*Math.sin(3*ph) + .7*Math.sin(ph*1.004)); }, o.pad*(1-pan), o.pad*(1+pan)); });
+    if(o.timp) mix(b*bar, 1.2, x => Math.sin(TAU*(52+30*Math.exp(-x*8))*x)*Math.exp(-x*3.5)*Math.min(1,x/.003), o.timp, o.timp);
+    o.arp.forEach((idx, k) => { const m = ch[idx%ch.length] + 12*(1+Math.floor(idx/ch.length)), fr = f(m), d = o.decay;
+      mix(b*bar + k*bar/o.arp.length, 1.6, x => (.5*Math.sign(Math.sin(TAU*fr*x))*Math.exp(-d*x) + .3*Math.sin(TAU*fr*2*x)*Math.exp(-2*d*x)
+        + .12*Math.sin(TAU*fr*3.98*x)*Math.exp(-3*d*x))*Math.min(1,x/.003), o.bell*(k%2?.8:1), o.bell*(k%2?1:.8)); });
+  });
+  let peak = 1e-9; for(let i=0;i<n;i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+  for(let i=0;i<n;i++){ left[i] *= .8/peak; right[i] *= .8/peak; }
+  return buf;
+}
+const makeTriumph = ac => synthLoop(ac, .6, [[48,55,60,64],[47,55,59,62],[45,57,60,64],[41,57,60,65],[38,57,62,65],[43,55,59,62],[40,55,60,64],[43,55,59,62]],
+  {pad:.11, timp:.35, arp:[3,2,1,2], bell:.22, decay:2.2});
+const makeSweet = ac => synthLoop(ac, .5, [[41,53,57,60],[38,50,57,62],[46,50,53,58],[48,52,55,60],[41,53,57,60],[45,52,57,60],[46,50,53,58],[48,52,55,60]],
+  {pad:.07, timp:0, arp:[0,1,2,3,4,3,2,1], bell:.17, decay:3.2});
+
+let ac = null, master = null, echo = null, voices = [], scene = -1, musicOn = true;
+const tracks = [null, null];
+const musicBtn = document.getElementById("music"), pauseBtn = document.getElementById("pause"), soundHint = document.getElementById("sound");
+// equal-power fades, drawn as short line segments so they can be interrupted at any moment
+function fadeParam(p, from, to, dur, up){
+  const now = ac.currentTime; p.cancelScheduledValues(now); p.setValueAtTime(from, now);
+  for(let k=1;k<=16;k++){ const x = k/16; p.linearRampToValueAtTime(up ? from + (to-from)*Math.sin(x*Math.PI/2) : to + (from-to)*Math.cos(x*Math.PI/2), now + x*dur); }
+}
+function steps(bits){                               // a staircase curve: fewer bits, bigger pixels in the sound
+  const n = 4096, c = new Float32Array(n), q = 2**(bits-1);
+  for(let i=0;i<n;i++){ const x = i/(n-1)*2 - 1; c[i] = Math.round(x*q)/q; }
+  return c;
+}
+// A song starts `lead` seconds before its hook, so its own build-up carries it in. On a scene change it arrives light
+// (no bass, soft top) and its low end drops in right on the hook. The old song breaks into bigger and bigger pixels
+// (fewer bits) and trails off into a chip echo.
+function startVoice(i, lead){
+  const tr = tracks[i], now = ac.currentTime, swap = lead > 1.6;
+  const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+  const dry = ac.createGain(), crush = ac.createWaveShaper(), wet = ac.createGain(), g = ac.createGain(), send = ac.createGain();
+  src.buffer = tr.buf; hp.type = "highpass"; lp.type = "lowpass"; hp.Q.value = .5; lp.Q.value = .5;
+  crush.curve = steps(3); wet.gain.value = 0; send.gain.value = 0;
+  src.connect(hp); hp.connect(lp); lp.connect(dry); lp.connect(crush); crush.connect(wet);
+  dry.connect(g); wet.connect(g); g.connect(master); g.connect(send); send.connect(echo);
+  let off = tr.hook - lead;
+  if(tr.loop){ src.loop = true; const d = tr.buf.duration; off = ((off % d) + d) % d; } else off = Math.max(0, off);
+  fadeParam(g.gain, 0, tr.gain, Math.max(.6, lead), true);
+  hp.frequency.setValueAtTime(swap ? 260 : 18, now);
+  lp.frequency.setValueAtTime(swap ? 1600 : 20000, now);
+  if(swap){
+    hp.frequency.setValueAtTime(260, now + lead - .4); hp.frequency.exponentialRampToValueAtTime(18, now + lead + .05);
+    lp.frequency.exponentialRampToValueAtTime(20000, now + lead*.85);
+  }
+  src.start(now, off);
+  const v = {src, lp, dry, wet, g, send, i, t0:now, off, end:tr.end, loop:tr.loop, gl:tr.gain, done:false};
+  voices.push(v);
+  return v;
+}
+function fadeOut(v, fade){
+  if(v.done) return; v.done = true;
+  const now = ac.currentTime, f = Math.max(.25, fade);
+  fadeParam(v.g.gain, v.g.gain.value, 0, f, false);
+  v.lp.frequency.cancelScheduledValues(now); v.lp.frequency.setValueAtTime(clamp(v.lp.frequency.value, 2600, 20000), now);
+  v.lp.frequency.exponentialRampToValueAtTime(2600, now + f);
+  if(f > 1.5){
+    fadeParam(v.dry.gain, 1, 0, f*.55, false); fadeParam(v.wet.gain, 0, 1, f*.55, true);       // the old song pixelates...
+    v.send.gain.cancelScheduledValues(now); v.send.gain.setValueAtTime(0, now);                 // ...and trails off in a chip echo
+    v.send.gain.linearRampToValueAtTime(.5, now + f*.5); v.send.gain.linearRampToValueAtTime(0, now + f);
+  }
+  try { v.src.stop(now + f + .05); } catch(_){}
+  setTimeout(() => { voices = voices.filter(x => x !== v); try { v.send.disconnect(); v.g.disconnect(); } catch(_){} }, (f + 3)*1000);
+}
+function goScene(i, lead, fade){ voices.forEach(v => fadeOut(v, fade)); startVoice(i, lead); scene = i; }
+const live = () => !!ac && ac.state === "running";
+function musicTick(){
+  if(!musicOn || !live()) return;
+  const want = sceneAt(t);
+  if(want !== scene){
+    if(!tracks[want]) return;
+    const lead = want > 0 && scene === want - 1 ? SCENES[want].land - t : 0;
+    if(lead > 1.6) goScene(want, lead, lead + .8);    // played through: the new hook lands right on its cue
+    else goScene(want, 1, 1.4);                       // sound just came on, restarted, or jumped mid-scene
+    return;
+  }
+  const v = voices.find(v => !v.done && v.i === scene);   // near the end of the excerpt: crossfade back to the hook
+  if(v && !v.loop && v.off + ac.currentTime - v.t0 > v.end - 4.5) goScene(scene, 3.5, 4);
+}
+const labelMusic = () => { musicBtn.textContent = musicOn ? "M music ♪" : "M music"; };
+const quiet = p => { if(p && p.catch) p.catch(() => {}); };
+// the hint shows only while the browser holds the sound back until the first touch
+const showHint = () => { soundHint.hidden = !ac || !musicOn || paused || document.hidden || live(); };
+const syncAudio = () => { if(ac) quiet(paused || document.hidden ? ac.suspend() : ac.resume()); showHint(); };
+function ensureAC(){
+  const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
   // iPhone/iPad (iOS 16.4+): play even when the silent switch is on
   try { if(navigator.audioSession) navigator.audioSession.type = "playback"; } catch(_){}
-  if(!ac){ ac = new AC(); ac.resume(); song = makeSong(ac); }
-  musicOn = !musicOn; syncAudio(); playSong();
-  musicBtn.textContent = musicOn ? "M music ♪" : "M music";
+  if(!ac){
+    ac = new AC(); master = ac.createGain(); master.gain.value = .9;
+    const lim = ac.createDynamicsCompressor();       // a soft limiter: two songs overlapping in a crossfade never clip
+    lim.threshold.value = -8; lim.knee.value = 8; lim.ratio.value = 4; lim.attack.value = .005; lim.release.value = .25;
+    master.connect(lim); lim.connect(ac.destination);
+    // chip echo: a short feedback delay, band-limited and crushed on every repeat, like an old console's echo
+    echo = ac.createDelay(1); echo.delayTime.value = .19;
+    const fb = ac.createGain(), tone = ac.createBiquadFilter(), low = ac.createBiquadFilter(), bit = ac.createWaveShaper(), out = ac.createGain();
+    fb.gain.value = .42; tone.type = "lowpass"; tone.frequency.value = 3200; low.type = "highpass"; low.frequency.value = 280; bit.curve = steps(5); out.gain.value = .7;
+    echo.connect(tone); tone.connect(low); low.connect(bit); bit.connect(fb); fb.connect(echo); bit.connect(out); out.connect(master);
+    ac.onstatechange = showHint;
+  }
+  if(!paused) quiet(ac.resume());
+  return ac;
+}
+/* ---------- chip sound effects on the big moments: square and triangle waves, like an old console ---------- */
+let noiseBuf = null;
+function chip(notes, o = {}){                     // notes: [freq or [from, to], seconds]...
+  if(!musicOn || !live()) return;
+  const type = o.type || "square", vol = o.vol || .07; let at = ac.currentTime + (o.delay || 0);
+  for(const [f, d] of notes){
+    const os = ac.createOscillator(), g = ac.createGain();
+    os.type = type;
+    if(Array.isArray(f)){ os.frequency.setValueAtTime(f[0], at); os.frequency.exponentialRampToValueAtTime(f[1], at + d); } else os.frequency.setValueAtTime(f, at);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .004); g.gain.setValueAtTime(vol, at + d*.6); g.gain.linearRampToValueAtTime(0, at + d);
+    os.connect(g); g.connect(master); os.start(at); os.stop(at + d + .02); at += d;
+  }
+}
+function pop(vol){                                // a firework: a burst of stepped noise, falling in pitch
+  if(!musicOn || !live()) return;
+  if(!noiseBuf){ const n = Math.floor(ac.sampleRate*.6); noiseBuf = ac.createBuffer(1, n, ac.sampleRate); const d = noiseBuf.getChannelData(0);
+    let v = 0; for(let i=0;i<n;i++){ if(i % 12 === 0) v = Math.random() < .5 ? -1 : 1; d[i] = v; } }   // held noise, like a console's noise channel
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), now = ac.currentTime;
+  s.buffer = noiseBuf; s.playbackRate.setValueAtTime(R_(.9, 1.4), now); s.playbackRate.exponentialRampToValueAtTime(.25, now + .5);
+  f.type = "lowpass"; f.frequency.value = R_(1800, 3200);
+  g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(.001, now + .5);
+  s.connect(f); f.connect(g); g.connect(master); s.start(now); s.stop(now + .55);
+}
+const NOTEHZ = m => 440*Math.pow(2, (m-69)/12);
+function sfxAt(t0, t1){                           // story moments crossed between t0 and t1
+  const hit = x => t0 < x && t1 >= x;
+  if(hit(T_STAR)) chip([[NOTEHZ(84), .05], [NOTEHZ(88), .05], [NOTEHZ(91), .05], [NOTEHZ(96), .16]], {vol:.05});   // the star pops onto the tree
+  if(hit(T_ZOOM + .2)) chip([[[NOTEHZ(60), NOTEHZ(84)], .9]], {type:"triangle", vol:.09});                            // zooming in
+  if(hit(T_RISE)) chip([[[NOTEHZ(72), NOTEHZ(96)], .35]], {vol:.035});                                                // the star shoots up
+  if(hit(T_DROP)) chip([[[NOTEHZ(96), NOTEHZ(76)], .9]], {vol:.03});                                                  // ...and falls
+  if(hit(T_LAND)) chip([[NOTEHZ(83), .07], [NOTEHZ(88), .45]], {vol:.06});                                            // lands: a coin
+  for(let k=0;k<NB;k++) if(hit(BT0(k) + .95)) chip([[NOTEHZ(72 + [0,2,4,7,9][k%5] + 12*(k%3 === 2)), .05]], {type:"triangle", vol:.05});   // each insignia clicks into the ring
+  if(hit(T_RET)) chip([[[NOTEHZ(55), NOTEHZ(79)], .7]], {type:"triangle", vol:.08});                                 // the insignia come back
+  for(let k=0;k<NB;k++) if(hit(T_RET + .1*k + 1.2)) chip([[NOTEHZ(79 + [0,2,4,7,9][k%5]), .04]], {type:"triangle", vol:.04});
+}
+function standIn(i){                                // a song that will not load: its synthesised stand-in plays instead
+  const buf = [makeSong, makeTriumph, makeSweet][i](ac);
+  return {buf, hook:0, end:buf.duration, loop:true, gain:levelAt(buf, 0)};
+}
+// the songs load as the page opens; sound starts at once where the browser allows it, otherwise on the first touch
+const loading = ensureAC() ? Promise.all(TRACKS.map(async (T, i) => {
+  try { const r = await fetch(T.src); if(!r.ok) throw new Error(r.status);
+    const buf = await decode(await r.arrayBuffer());
+    tracks[i] = {buf, hook:T.hook, end:trimEnd(buf), loop:false, gain:levelAt(buf, T.hook)}; }
+  catch(_){ tracks[i] = standIn(i); }
+})).catch(() => {}) : Promise.resolve();
+const unlock = () => { if(ac && !live() && !paused && !document.hidden) quiet(ac.resume()); setTimeout(showHint, 120); };
+["pointerdown", "pointerup", "touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, unlock, {capture:true, passive:true}));
+setTimeout(showHint, 900);
+labelMusic();
+musicBtn.addEventListener("click", () => {
+  if(!ensureAC()){ musicBtn.textContent = "no audio"; return; }
+  musicOn = !musicOn;
+  if(!musicOn){ voices.forEach(v => fadeOut(v, .6)); scene = -1; }
+  labelMusic(); syncAudio();
 });
 function setPaused(v){ paused = v; pauseBtn.textContent = v ? "Space play" : "Space pause"; syncAudio(); }
 const shotBox = document.getElementById("shot");
@@ -406,12 +1193,31 @@ function hud(){
   let letters = 0; for(let i=0;i<chars.length;i++) if(chars[i]) letters++;
   const lit = lightTimes.reduce((n,v) => n + (t>=v), 0);
   const deg = ((yaw*180/Math.PI)%360+360)%360;
-  statsEl.textContent = `rotation ${deg.toFixed(2).padStart(6,"0")}°     lights ${String(lit).padStart(3)}\nletters ${letters.toLocaleString("en-US")}     zoom ${(scale/SCALE).toFixed(2)}x`;
+  statsEl.textContent = `rotation ${deg.toFixed(2).padStart(6,"0")}°     lights ${String(lit).padStart(3)}\nletters ${letters.toLocaleString("en-US")}     zoom ${(t >= T_ZOOM ? vz : scale/SCALE).toFixed(2)}x`;
   stateEl.textContent = "● " + (paused ? "paused" : `t ${t.toFixed(2).padStart(5,"0")}s`);
 }
 pauseBtn.addEventListener("click", () => setPaused(!paused));
-function replay(){ t = 0; resetView(); setPaused(false); playSong(); }
+function replay(){
+  t = 0; resetView(); setPaused(false);
+  parts.length = 0; nextRocket = T_CONG; rockets = 0; starDrag = 0;
+  if(ac && musicOn){ voices.forEach(v => fadeOut(v, 1)); scene = -1; }   // scene 1's song comes back in from its hook
+}
 document.getElementById("replay").addEventListener("click", replay);
+// full screen: the whole screen for the story, no bar or readout; the browser's own full screen where it allows it (not iPhone Safari)
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+function setFull(on){
+  document.body.classList.toggle("full", on);
+  const de = document.documentElement;
+  try {
+    if(on && !fsEl()){ const r = de.requestFullscreen ? de.requestFullscreen({navigationUI:"hide"}) : de.webkitRequestFullscreen && de.webkitRequestFullscreen(); quiet(r); }
+    if(!on && fsEl()) quiet(document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen && document.webkitExitFullscreen());
+  } catch(_){}
+  setTimeout(layout, 60); setTimeout(layout, 400);
+}
+const onFsChange = () => { if(!fsEl() && document.body.classList.contains("full")) setFull(false); };
+document.addEventListener("fullscreenchange", onFsChange); document.addEventListener("webkitfullscreenchange", onFsChange);
+document.getElementById("full").addEventListener("click", () => setFull(true));
+document.getElementById("exitfull").addEventListener("click", () => setFull(false));
 document.addEventListener("visibilitychange", syncAudio);
 window.addEventListener("keydown", e => {
   if(e.target.tagName === "BUTTON" && e.code === "Space") return;
@@ -419,43 +1225,191 @@ window.addEventListener("keydown", e => {
   else if(e.code==="KeyR") replay();
   else if(e.code==="KeyM") musicBtn.click();
   else if(e.code==="KeyS") document.getElementById("snap").click();
-  else if(e.code==="Escape") shotBox.hidden = true;
+  else if(e.code==="KeyB") pokeShark();
+  else if(e.code==="KeyF") setFull(!document.body.classList.contains("full"));
+  else if(e.code==="Escape"){ shotBox.hidden = true; if(document.body.classList.contains("full")) setFull(false); }
   // arrows and +/- for keyboards and TV remotes
-  else if(e.key==="ArrowLeft"){ yaw += .2; yawVel = 0; }
-  else if(e.key==="ArrowRight"){ yaw -= .2; yawVel = 0; }
+  else if(e.key==="ArrowLeft"){ yaw += .2; yawVel = 0; if(t >= T_LAND) starDrag += .3; else if(t >= T_ZOOM) starYaw += .3; ringDrag += .3; }
+  else if(e.key==="ArrowRight"){ yaw -= .2; yawVel = 0; if(t >= T_LAND) starDrag -= .3; else if(t >= T_ZOOM) starYaw -= .3; ringDrag -= .3; }
   else if(e.key==="ArrowUp") pitch = clamp(pitch+.07, -.15, .85);
   else if(e.key==="ArrowDown") pitch = clamp(pitch-.07, -.15, .85);
   else if(e.key==="+" || e.key==="=") zoomBy(1.12);
   else if(e.key==="-") zoomBy(1/1.12);
 });
 
+/* ---------- the 17 branch insignia of the Royal Thai Army: they drop in during the zoom and circle the star ----------
+   Gold, drawn as vectors, then snapped to a coarse pixel grid so they sit with the letter-built star.
+   They fly off the screen when the star drops onto the shoulder board. */
+const BRANCHES = ["ราบ","ม้า","ปืนใหญ่","ช่าง","สื่อสาร","ขนส่ง","สรรพาวุธ","พลาธิการ","สารวัตร","สารบรรณ","การเงิน","พระธรรมนูญ","แพทย์","แผนที่","การสัตว์","ดุริยางค์","ข่าวทหาร"];
+const NB = BRANCHES.length;
+function insigniaArt(k){
+  const S = 192, cv = document.createElement("canvas"); cv.width = cv.height = S;
+  const g = cv.getContext("2d"); g.translate(S/2, S/2); g.scale(2, 2); g.lineJoin = "round"; g.lineCap = "round";
+  const gold = g.createLinearGradient(-40,-44,40,44); gold.addColorStop(0,"#fff4bd"); gold.addColorStop(.45,"#f2c14e"); gold.addColorStop(1,"#a8701a");
+  const P = fn => { g.beginPath(); fn(); g.fillStyle = gold; g.fill(); g.strokeStyle = "#5e3a08"; g.lineWidth = 3.4; g.stroke(); };
+  const L = fn => { g.beginPath(); fn(); g.strokeStyle = "#5e3a08"; g.lineWidth = 9; g.stroke(); g.strokeStyle = gold; g.lineWidth = 5; g.stroke(); };
+  const at = (x, y, a, fn) => { g.save(); g.translate(x, y); g.rotate(a); fn(); g.restore(); };
+  const saber = a => at(0, 0, a, () => { P(() => { g.moveTo(-26,-2.5); g.quadraticCurveTo(8,-6,42,0); g.quadraticCurveTo(8,-1,-26,2.5); g.closePath(); });
+    P(() => g.rect(-40,-3.5,12,7)); P(() => { g.moveTo(-28,-9); g.lineTo(-25,-9); g.lineTo(-25,9); g.lineTo(-28,9); g.closePath(); }); });
+  const rifle = a => at(0, 0, a, () => { P(() => g.rect(-8,-2,52,4)); P(() => g.rect(-24,-4,18,8));
+    P(() => { g.moveTo(-24,-4); g.lineTo(-44,0); g.lineTo(-44,10); g.lineTo(-24,4); g.closePath(); }); });
+  const pistol = a => at(0, 0, a, () => { P(() => g.rect(-6,-4,40,6)); P(() => { g.moveTo(-6,-4); g.lineTo(-14,-4); g.lineTo(-24,16); g.lineTo(-14,18); g.lineTo(-4,2); g.closePath(); }); });
+  const cannon = a => at(0, 0, a, () => { P(() => { g.moveTo(-40,-6); g.lineTo(40,-3.5); g.lineTo(40,3.5); g.lineTo(-40,6); g.closePath(); }); P(() => g.arc(-40,0,7,0,TAU)); P(() => g.rect(36,-5,6,10)); });
+  const wheel = (x, y, r) => { P(() => { for(let i=0;i<16;i++){ const a = i*TAU/16, rr = i%2 ? r*.78 : r*1.12; g.lineTo(x+Math.cos(a)*rr, y+Math.sin(a)*rr); } g.closePath(); });
+    g.beginPath(); g.arc(x, y, r*.42, 0, TAU); g.fillStyle = "#5e3a08"; g.fill(); };
+  const bomb = (x, y, r) => { P(() => { g.moveTo(x-r*.5, y-r*.7); g.quadraticCurveTo(x-r*.9, y-r*1.7, x-r*.2, y-r*2.3); g.quadraticCurveTo(x, y-r*1.6, x+r*.15, y-r*2.6);
+      g.quadraticCurveTo(x+r*.4, y-r*1.7, x+r*.8, y-r*2.1); g.quadraticCurveTo(x+r*.9, y-r*1.3, x+r*.5, y-r*.7); g.closePath(); }); P(() => g.arc(x, y, r, 0, TAU)); };
+  const bolt = (a, s = 1) => at(0, 0, a, () => P(() => { g.moveTo(-40*s,-3); g.lineTo(-6*s,-8); g.lineTo(-2*s,-1); g.lineTo(40*s,-4); g.lineTo(4*s,6); g.lineTo(0,-1); g.lineTo(-40*s,3); g.closePath(); }));
+  const horseshoe = (x, y, r) => P(() => { g.arc(x, y, r, Math.PI*.15, Math.PI*.85, true); g.arc(x, y, r*.6, Math.PI*.85, Math.PI*.15, false); g.closePath(); });
+  const elephant = (x, y, s) => P(() => { g.moveTo(x-10*s, y-12*s); g.quadraticCurveTo(x, y-20*s, x+10*s, y-12*s); g.quadraticCurveTo(x+20*s, y-14*s, x+18*s, y);
+    g.quadraticCurveTo(x+12*s, y+2*s, x+6*s, y-2*s); g.quadraticCurveTo(x+4*s, y+14*s, x+8*s, y+20*s); g.lineTo(x+2*s, y+20*s); g.quadraticCurveTo(x-2*s, y+12*s, x-6*s, y-2*s);
+    g.quadraticCurveTo(x-12*s, y+2*s, x-18*s, y); g.quadraticCurveTo(x-20*s, y-14*s, x-10*s, y-12*s); g.closePath(); });
+  const shield = () => P(() => { g.moveTo(-26,-30); g.lineTo(26,-30); g.lineTo(26,2); g.quadraticCurveTo(26,26,0,36); g.quadraticCurveTo(-26,26,-26,2); g.closePath(); });
+  const wings = (y) => { for(const s of [-1,1]) P(() => { g.moveTo(s*6, y); g.quadraticCurveTo(s*30, y-16, s*46, y-10); g.lineTo(s*36, y-2); g.lineTo(s*42, y+2); g.lineTo(s*28, y+6); g.quadraticCurveTo(s*16, y+8, s*6, y+6); g.closePath(); }); };
+  const naga = s => L(() => { g.moveTo(0, 36); g.bezierCurveTo(s*26, 24, s*26, 8, 0, 0); g.bezierCurveTo(-s*26, -8, -s*24, -22, s*10, -30); g.lineTo(s*16, -24); });
+  const D = [
+    () => { rifle(-.7); rifle(Math.PI+.7); for(let i=-2;i<=2;i++) P(() => { g.rect(i*7-2.5, 8, 5, 16); }); P(() => g.rect(-17, 22, 34, 4)); },                       // infantry
+    () => { saber(-.7); saber(Math.PI+.7); horseshoe(0, 10, 16); P(() => { g.rect(-14,-26,28,9); g.rect(-7,-33,14,7); g.rect(7,-31,16,3); }); },                       // cavalry
+    () => { cannon(-.7); cannon(Math.PI+.7); bomb(0, 10, 11); },                                                                                                            // artillery
+    () => { at(0,0,-.75, () => { P(() => g.rect(-40,-2.5,60,5)); P(() => { g.moveTo(20,-9); g.lineTo(40,-7); g.lineTo(40,7); g.lineTo(20,9); g.closePath(); }); });
+            at(0,0,Math.PI+.75, () => { P(() => g.rect(-40,-2.5,64,5)); P(() => { g.moveTo(22,-3); g.lineTo(40,-14); g.lineTo(40,6); g.lineTo(26,3); g.closePath(); }); });
+            P(() => { g.rect(-2.5,-22,5,44); g.rect(-12,-14,24,5); }); L(() => { g.arc(0,-26,5,0,TAU); }); L(() => { g.moveTo(-18,12); g.quadraticCurveTo(-14,26,0,26); g.quadraticCurveTo(14,26,18,12); }); }, // engineers
+    () => { bolt(-.35); bolt(Math.PI+.35); wheel(0, 0, 16); },                                                                                                               // signal
+    () => { shield(); g.globalAlpha = .9; wheel(0, 2, 13); g.globalAlpha = 1; L(() => { g.arc(0, 2, 22, 0, TAU); }); for(let i=0;i<8;i++){ const a = i*TAU/8; L(() => { g.moveTo(Math.cos(a)*13, 2+Math.sin(a)*13); g.lineTo(Math.cos(a)*27, 2+Math.sin(a)*27); }); } wings(-34); }, // transport
+    () => { bomb(0, 16, 20); },                                                                                                                                             // ordnance
+    () => { saber(-.7); saber(Math.PI+.7); wheel(-11, 10, 9); wheel(11, 10, 9); wheel(0, -8, 9); },                                                                       // quartermaster
+    () => { pistol(-.65); at(0,0,0,()=>{ g.scale(-1,1); pistol(-.65); }); wheel(0, 8, 13); },                                                                             // military police
+    () => { saber(-.7); at(0,0,Math.PI+.7, () => P(() => { g.moveTo(-40,0); g.quadraticCurveTo(-4,-12,40,-2); g.quadraticCurveTo(-4,10,-40,0); g.closePath(); }));
+            P(() => { g.moveTo(-22,8); g.quadraticCurveTo(-10,4,0,10); g.quadraticCurveTo(10,4,22,8); g.lineTo(22,28); g.quadraticCurveTo(10,24,0,30); g.quadraticCurveTo(-10,24,-22,28); g.closePath(); }); }, // adjutant: saber, quill, book
+    () => { saber(-.7); saber(Math.PI+.7); elephant(-12, 6, .6); elephant(12, 6, .6); elephant(0, 4, .8); },                                                           // finance
+    () => { wheel(0, -18, 12); P(() => g.rect(-2.5, -8, 5, 40)); P(() => g.rect(-30, -4, 60, 4)); for(const s of [-1,1]){ L(() => { g.moveTo(s*26,-2); g.lineTo(s*18,16); g.moveTo(s*26,-2); g.lineTo(s*34,16); });
+            P(() => { g.moveTo(s*14,16); g.lineTo(s*38,16); g.quadraticCurveTo(s*26,28,s*14,16); g.closePath(); }); } P(() => g.rect(-14, 30, 28, 5)); },             // judge advocate: scales and chakra
+    () => { P(() => g.rect(-3.5, -18, 7, 52)); P(() => { g.moveTo(-6,-18); g.quadraticCurveTo(-8,-32,0,-42); g.quadraticCurveTo(8,-32,6,-18); g.closePath(); }); naga(1); naga(-1); }, // medical: twin naga and torch
+    () => { saber(-.7); saber(Math.PI+.7); P(() => { g.moveTo(-18,-6); g.lineTo(18,-10); g.lineTo(18,0); g.lineTo(-18,2); g.closePath(); }); L(() => { g.moveTo(0,0); g.lineTo(-12,28); g.moveTo(0,0); g.lineTo(12,28); g.moveTo(0,0); g.lineTo(0,30); }); }, // survey
+    () => { at(0,0,0,()=>{ L(() => { g.moveTo(-34,30); g.bezierCurveTo(-10,20,10,-10,30,-26); }); P(() => g.arc(31,-27,5,0,TAU)); });
+            at(0,0,0,()=>{ L(() => { g.moveTo(34,30); g.bezierCurveTo(10,20,-10,-10,-30,-26); }); P(() => g.arc(-31,-27,5,0,TAU)); }); horseshoe(0, 8, 15); },                 // veterinary: nagas and horseshoe
+    () => { P(() => { g.moveTo(-20,30); g.quadraticCurveTo(-30,-4,-14,-34); g.lineTo(-6,-30); g.quadraticCurveTo(-18,-4,-10,22); g.lineTo(10,22); g.quadraticCurveTo(18,-4,6,-30);
+            g.lineTo(14,-34); g.quadraticCurveTo(30,-4,20,30); g.closePath(); }); P(() => g.rect(-14,-22,28,5)); for(const x of [-6,0,6]) L(() => { g.moveTo(x,-18); g.lineTo(x,22); }); }, // music: lyre
+    () => { shield(); g.globalAlpha = .95; bolt(-.7, .55); at(0,0,Math.PI+.7, () => { P(() => g.rect(-24,-2,44,4)); P(() => { g.moveTo(20,-7); g.lineTo(30,0); g.lineTo(20,7); g.closePath(); }); });
+            P(() => { for(let i=0;i<16;i++){ const a = i*TAU/16 - Math.PI/2, r = i%2 ? 4 : 10; g.lineTo(Math.cos(a)*r, -14+Math.sin(a)*r); } g.closePath(); }); g.globalAlpha = 1; }, // intelligence
+  ];
+  D[k]();
+  return cv;
+}
+let BADGE = null, NAMES = null;
+const BT0 = k => T_ZOOM + .3 + .2*k;              // when each insignia starts dropping in
+const T_RET = T_LAND + 1.2;                       // ...and when they come back to circle the shoulder board
+const tapAt = new Float32Array(NB).fill(-99), BPOS = [];
+function badgePose(k){
+  const u = span(BT0(k), BT0(k) + 1.4); if(u <= 0) return null;
+  const W = canvas.width, H = canvas.height, far = Math.hypot(W, H);
+  const a = TAU*k/NB + .5*(t - T_ZOOM) + ringDrag, dep = Math.sin(a);
+  if(t < T_RET){                                  // round the star, then away as it drops
+    const ex = span(T_RISE - .3 + .025*k, T_DROP + .7); if(ex >= 1) return null;
+    const R = Math.min(FG.Rbig*cellW/CW*1.4, W*.4), ry = R*.46;
+    let x = CX*cellW + Math.cos(a)*R, y = FG.mid*cellH + dep*ry;
+    const size = clamp(R*.4, 34*DPR, 100*DPR)*(.8 + .2*dep);
+    if(u < 1){ const e = 1 + 2.2*Math.pow(u-1,3) + 1.2*Math.pow(u-1,2); y = -size + (y + size)*e; }              // drops in with a little overshoot
+    if(ex > 0){ const e = ex*ex, dx = Math.cos(a), dy = dep*.6 - .25, l = Math.hypot(dx, dy) || 1; x += dx/l*far*e; y += dy/l*far*e; }   // flies off
+    return {x, y, size, dep, spin: ex*4*(k%2 ? 1 : -1), alpha: Math.min(1, u*3)};
+  }
+  const r = smoother(span(T_RET + .1*k, T_RET + .1*k + 1.2));                                               // back again, round the board
+  const R = Math.min(FG.ext*cellW/CW*.6, W*.45), ry = R*.42;
+  let x = CX*cellW + Math.cos(a)*R, y = FG.by0*cellH + dep*ry;
+  const size = clamp(R*.34, 32*DPR, 96*DPR)*(.8 + .2*dep), e = (1 - r)*(1 - r), dx = Math.cos(a), dy = dep*.6 + .25, l = Math.hypot(dx, dy) || 1;
+  x += dx/l*far*e; y += dy/l*far*e;
+  return {x, y, size, dep, spin: -(1 - r)*4*(k%2 ? 1 : -1), alpha: 1};
+}
+function initBadges(){
+  BADGE = BRANCHES.map((_, k) => insigniaArt(k));
+  NAMES = BRANCHES.map(n => pixelArt(bitsText(n, 12, 800), Math.max(2, Math.round(1.6*DPR)), (x, y) => [1, .82 - .02*y, .3], 1));
+}
+let BDATA = null;
+const tapAnim = k => { const f = rt - tapAt[k], on = f >= 0 && f < .7; return {f, flip: on ? Math.cos(f/.7*TAU) : 1, hop: on ? Math.sin(f/.7*Math.PI) : 0}; };
+// each insignia is drawn in letters, into the same grid as the star and the board: lit by its own gold relief,
+// smaller and dimmer on the far side of the ring, and hidden wherever the board or the star passes in front of it
+function drawBadges(front){
+  if(t < T_ZOOM) return;
+  if(!BADGE) initBadges();
+  for(let k=0;k<NB;k++){
+    const p = badgePose(k); if(front) BPOS[k] = p;
+    if(!p || (p.dep > 0) !== front) continue;
+    const A = tapAnim(k), y = p.y - A.hop*p.size*.35, dim = .6 + .4*(p.dep + 1)/2;      // the far side of the ring: smaller and dimmer
+    ctx.save(); ctx.globalAlpha = p.alpha; ctx.translate(p.x, y); ctx.rotate(p.spin + .08*Math.sin(t*2 + k)); ctx.scale(A.flip, 1);
+    ctx.filter = dim < .98 ? `brightness(${dim.toFixed(2)})` : "none";
+    ctx.shadowColor = "rgba(255,190,60,.5)"; ctx.shadowBlur = 10*DPR;
+    ctx.drawImage(BADGE[k], -p.size/2, -p.size/2, p.size, p.size); ctx.restore();
+  }
+  if(front) for(let k=0;k<NB;k++){                // names of tapped insignia, in pixel letters above them
+    const p = BPOS[k], A = tapAnim(k); if(!p || A.f < 0 || A.f >= 2.4) continue;
+    const Nm = NAMES[k], a = Math.min(1, (2.4 - A.f)*2), y = p.y - A.hop*p.size*.35 - p.size*.62 - Nm.height;
+    drawArt(Nm, Math.round(p.x - Nm.width/2), Math.round(y), a, (A.f*.8) % 1.4);
+  }
+}
+function onBadge(e){                              // which insignia is under the finger (front ones first)
+  if(t < T_ZOOM) return -1;
+  const r = canvas.getBoundingClientRect(), zv = vzoom(), cx = canvas.width/2, cy = UR*cellH/2;
+  const x = cx + ((e.clientX - r.left)*DPR - cx)/zv, y = cy + ((e.clientY - r.top)*DPR - cy)/zv;
+  let best = -1, bd = 1e9;
+  for(let k=0;k<NB;k++){ const p = BPOS[k]; if(!p || p.alpha < .5) continue;
+    const d = Math.hypot(x - p.x, y - p.y) - (p.dep > 0 ? p.size*.1 : 0); if(d < p.size*.5 && d < bd){ bd = d; best = k; } }
+  return best;
+}
+function pokeBadge(k){
+  tapAt[k] = rt;
+  chip([[NOTEHZ(76), .05], [NOTEHZ(83), .05], [NOTEHZ(88), .1]], {vol:.05});
+}
+
 /* ---------- loop ---------- */
 function step(dt){
-  t += dt;
+  const t0 = t; t += dt; starDrag *= Math.exp(-dt*.6); setBoardRot(); sfxAt(t0, t);
   if(!touches.size){ yawVel += (SPIN-yawVel)*Math.min(1,dt*1.2); yaw += yawVel*dt; }
   for(const s of snow){ s.y += s.v*dt; s.x += Math.sin(t*.8+s.p)*.6*dt;
     if(s.y>=ROWS) s.y -= ROWS; s.x = ((s.x%COLS)+COLS)%COLS; }
+  // the star: gentle sway on the tree, then a spin that speeds up, falls, and settles on the board
+  if(t < T_ZOOM) starYaw = .45*Math.sin(t*.9);
+  else if(t < T_LAND) starYaw += dt*(t < T_SPIN ? 2.2*smooth(span(T_ZOOM, T_SPIN)) : 2.2 + 1.5*smooth(span(T_RISE, T_LAND)));
+  if(t > T_RISE && t < T_LAND){                      // sparkling trail behind the falling star
+    const S = starPose(null);
+    for(let k=0;k<3;k++) spark(S.x*CW + R_(-.3,.3)*S.R, S.y*CH + R_(-.3,.3)*S.R, R_(-25,25), R_(-25,25) + (t < T_DROP ? 60 : -40),
+      R_(.5,1), Math.random() < .5 ? [1,.85,.45] : [.95,.95,1], 15, 1.5, 0);
+  }
+  if(t0 < T_LAND && t >= T_LAND){                    // it lands: a burst of gold
+    const S = starPose(null);
+    for(let k=0;k<60;k++){ const a = Math.random()*TAU, v = R_(60,190);
+      spark(S.x*CW, S.y*CH, Math.cos(a)*v, Math.sin(a)*v*.8, R_(.7,1.3), Math.random() < .6 ? [1,.85,.4] : [1,1,1], 25, 2.2, 0); }
+  }
+  if(t >= T_CONG){
+    if(nextRocket < t-1.5) nextRocket = t;
+    while(nextRocket <= t){ rocket(); nextRocket += rockets++ < 3 ? .22 : R_(.45, 1.05); }
+  }
+  stepParts(dt);
 }
 layout();
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 300));
 if(window.ResizeObserver) new ResizeObserver(layout).observe(document.getElementById("bar"));
-// #t=18 jumps straight to that second (handy for checking the finished tree)
+// #t=18 jumps straight to that second (handy for checking the finished tree; #t40 shows the finale)
 const jump = /^#t(\d+)$/.exec(location.hash); if(jump) t = Math.min(+jump[1], 600);
 let prev = performance.now();
 function tick(now){
   if(now - prev < 30){ requestAnimationFrame(tick); return; }   // ~30 fps: smooth on slow phones, saves battery
   const dt = Math.min((now-prev)/1000, .1); prev = now;
   if(!paused) step(dt);
+  stepShark(dt);
+  musicTick();
   frame(); draw(); hud();
   requestAnimationFrame(tick);
 }
 frame(); draw(); hud();
 layout();                    // the bar has its real height now that the stats are filled in
+if(document.fonts && document.fonts.load) document.fonts.load("700 20px Charm", "ขอ").then(() => layoutWish(DPR)).catch(() => {});   // re-wrap the letter once its font is here
 requestAnimationFrame(tick);
 })();
 </script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 <noscript><p style="padding:16px">กรุณาเปิดใช้ JavaScript เพื่อดูต้นคริสต์มาส</p></noscript>
 <script>
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
+
+</body></html>
